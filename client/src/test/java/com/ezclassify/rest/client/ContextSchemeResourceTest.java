@@ -1,6 +1,7 @@
 package com.ezclassify.rest.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -169,6 +170,15 @@ class ContextSchemeResourceTest {
       assertEquals("banners", summary.vocabulary().get("whole").plural());
       assertEquals("Handbooks", summary.referenceSurfaceLabel().plural());
       assertEquals(List.of("short"), summary.contextFormats().part());
+    }
+  }
+
+  @Test
+  void summaryDecodesHasPartsFalseForASchemeWithoutParts() throws Exception {
+    String partless = SUMMARY.replace("\"hasParts\":true", "\"hasParts\":false");
+    try (ClientStubServer stub =
+        new ClientStubServer(Map.of(PREFIX + "/scheme", partless), "1.0.0")) {
+      assertFalse(scheme(stub).summary().hasParts());
     }
   }
 
