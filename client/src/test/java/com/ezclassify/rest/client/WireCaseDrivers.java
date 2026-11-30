@@ -3,6 +3,8 @@ package com.ezclassify.rest.client;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
 import com.ezclassify.rest.contract.GuideRuleSelection;
+import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.ProcessingRole;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.lang.reflect.InvocationTargetException;
@@ -55,6 +57,8 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-validate.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.selected-scheme", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.assertions", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-validate.part-role-without-parts", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-validate.part-of-without-parts", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.both-sources", Boundary.PRIVATE),
           Map.entry("ctx-scheme-validate.no-source", Boundary.PRIVATE),
           Map.entry("ctx-scheme-process.undeclared-format", Boundary.PUBLIC),
@@ -255,7 +259,11 @@ final class WireCaseDrivers {
       case "scheme/validate" ->
           body.has("assertions")
               ? s.validate(facts(body), FactsValidateOptions.builder().build())
-              : s.validate(text(body, "input"));
+              : body.has("context")
+                  ? s.validate(
+                      text(body, "input"),
+                      ValidateOptions.builder().context(processingContext(body)).build())
+                  : s.validate(text(body, "input"));
       case "scheme/suggest" ->
           body.has("assertions")
               ? s.suggest(facts(body))
@@ -382,6 +390,18 @@ final class WireCaseDrivers {
 
   private static String optional(JsonObject body, String name) {
     return body.has(name) ? text(body, name) : null;
+  }
+
+  private static ProcessingContext processingContext(JsonObject body) {
+    JsonObject context = body.getAsJsonObject("context");
+    ProcessingRole role =
+        context.has("role") ? ProcessingRole.fromWire(context.get("role").getAsString()) : null;
+    ProcessingContext.PartOf partOf =
+        context.has("partOf")
+            ? new ProcessingContext.PartOf(
+                context.getAsJsonObject("partOf").get("rendered").getAsString(), null)
+            : null;
+    return new ProcessingContext(role, partOf);
   }
 
   private static Map<String, Object> context(JsonObject body) {
