@@ -40,7 +40,7 @@ import org.junit.jupiter.api.TestFactory;
  *
  * <p>Three capabilities are declared not applicable, each for the reason the plan schema fixes:
  * Java's public operations take no cancellation, its request types cannot carry an explicit null,
- * and it exposes one method per wire operation, so no two operations share a route and body.
+ * and it serves no synchronous adapter, so it offers no profile {@code load()}.
  */
 class CachePlanRunnerTest {
   private static final Path CACHE_SPEC = Path.of("../vendor/spec/cache/v1");
@@ -48,9 +48,23 @@ class CachePlanRunnerTest {
   private static final HttpClient HTTP = EzClassifyContext.newHttpClient();
 
   /** Capabilities the plan schema lets a port declare absent. */
-  private static final Set<String> NOT_APPLICABLE = Set.of("cancellation", "explicitNullMember");
+  private static final Set<String> NOT_APPLICABLE =
+      Set.of("cancellation", "explicitNullMember", "profileLoad");
 
   private static final JsonObject PLANS = load("plans.json");
+
+  /** The routes the plans' operation table marks {@code resource}: the held scheme reads. */
+  private static final Set<String> RESOURCE_ROUTES = resourceRoutes();
+
+  private static Set<String> resourceRoutes() {
+    Set<String> routes = new TreeSet<>();
+    for (JsonElement operation : PLANS.getAsJsonArray("operations")) {
+      JsonObject entry = operation.getAsJsonObject();
+      if ("resource".equals(entry.get("treatment").getAsString()))
+        routes.add(entry.get("route").getAsString());
+    }
+    return routes;
+  }
 
   private static JsonObject load(String name) {
     try {
@@ -83,8 +97,7 @@ class CachePlanRunnerTest {
     for (String name : NOT_APPLICABLE)
       assertTrue(capabilities.getAsJsonObject(name).has("notApplicable"), name);
     // Every other capability is required of every port, so each is implemented below.
-    Set<String> implemented =
-        Set.of("responseGate", "clock", "scriptedResponses", "quiesce", "schemeResourceOperations");
+    Set<String> implemented = Set.of("responseGate", "clock", "scriptedResponses", "quiesce");
     Set<String> required = new TreeSet<>(capabilities.keySet());
     required.removeAll(NOT_APPLICABLE);
     assertEquals(new TreeSet<>(implemented), required);
@@ -94,14 +107,18 @@ class CachePlanRunnerTest {
   void everyPlanIsRunOrDeclaredNotApplicable() {
     long run = plans().stream().filter(CachePlanRunnerTest::runs).count();
     long skipped = plans().size() - run;
-    assertEquals(47, plans().size());
-    assertEquals(4, skipped, "cancellation x3, explicitNullMember x1");
+    assertEquals(67, plans().size());
+    assertEquals(8, skipped, "cancellation x3, explicitNullMember x1, profileLoad x4");
     assertEquals(
         Set.of(
             "cancel-one-caller",
             "cancel-before-and-after",
             "cancel-last-caller",
-            "key-explicit-null"),
+            "key-explicit-null",
+            "profile-load.once",
+            "profile-load.twice",
+            "profile-load.after-clear",
+            "profile-load.composition-move"),
         Set.copyOf(
             plans().stream()
                 .filter(plan -> !runs(plan))
@@ -179,11 +196,12 @@ class CachePlanRunnerTest {
             default -> throw new AssertionError("unknown binding " + binding);
           };
       String contextId = client.has("context") ? client.get("context").getAsString() : "ez-full";
-      transport = new CacheReplayTransport(corpus, denialCase, version);
+      transport = new CacheReplayTransport(corpus, denialCase, version, RESOURCE_ROUTES);
       try {
         build(contextId, version);
+        // Connecting reads the Context description; countConnect makes it part of what is counted.
         context.resolve();
-        transport.resetCounts();
+        if (!client.has("countConnect")) transport.resetCounts();
         for (JsonElement step : plan.getAsJsonArray("steps")) run(step.getAsJsonObject());
         for (CompletableFuture<Outcome> call : inFlight) settle(call);
         assertEquals(List.of(), transport.unmatched(), id + ": requests no case recorded");
@@ -220,10 +238,11 @@ class CachePlanRunnerTest {
         }
         case "advanceClock" -> clock.advance(step.get("ms").getAsLong());
         case "respond" -> respond(step);
-        // Java starts no work after a response: a moved resolved version clears the cache and
-        // drops the held Context description on the response's own thread, so there is nothing
-        // to wait for.
+        // Java starts no work after a response: a moved composition clears the cache and drops the
+        // held description and resources on the response's own thread, so there is nothing to wait
+        // for.
         case "quiesce" -> {}
+        case "clearCache" -> context.clearCache();
         case "mutateResult" -> mutate(outcome(step.get("caller").getAsString()).result());
         case "expectOk" -> {
           for (String name : names(step)) {
@@ -244,11 +263,22 @@ class CachePlanRunnerTest {
               transport.count(step.get("case").getAsString()),
               id + ": wire requests for " + step.get("case").getAsString());
         }
+        case "expectWireTotal" -> {
+          Map<String, Integer> counts = transport.counts();
+          int total = counts.values().stream().mapToInt(Integer::intValue).sum();
+          assertTrue(
+              total <= step.get("atMost").getAsInt(),
+              id + ": " + total + " requests, more than " + step.get("atMost") + ": " + counts);
+          Set<String> allowed = strings(step.getAsJsonArray("cases"));
+          for (String caseId : counts.keySet())
+            assertTrue(allowed.contains(caseId), id + ": request for " + caseId);
+        }
         case "expectIndependentResults" -> {
           for (String name : names(step)) assertIndependent(name, outcome(name));
         }
         // cancel, expectWireAborted and preCanceled belong to plans that need the cancellation
-        // capability, which this client declares not applicable, so none of them is ever run.
+        // capability, and load and readLoaded to plans that need profileLoad. This client declares
+        // both not applicable, so none of them is ever run.
         default -> throw new AssertionError(id + ": step this runner cannot run: " + kind);
       }
     }
@@ -271,7 +301,7 @@ class CachePlanRunnerTest {
     private void concurrent(JsonObject step) throws Exception {
       String caseId = step.get("case").getAsString();
       Set<String> names = strings(step.getAsJsonArray("callers"));
-      long before = cache.arrivals();
+      long before = context.arrivals();
       List<CompletableFuture<Outcome>> started = new ArrayList<>();
       for (String name : names) {
         CompletableFuture<Outcome> call =
@@ -284,13 +314,13 @@ class CachePlanRunnerTest {
         for (CompletableFuture<Outcome> call : started) settle(call);
         return;
       }
-      // Observed, not assumed: the held request has reached the transport and the cache has seen
-      // every caller, so each one has joined the in-flight entry before the step ends.
+      // Observed, not assumed: the held request has reached the transport and the client has seen
+      // every caller, so each one has joined the read in flight before the step ends.
       transport.awaitHeld(caseId);
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(STEP_SECONDS);
-      while (cache.arrivals() - before < names.size()) {
+      while (context.arrivals() - before < names.size()) {
         if (System.nanoTime() > deadline)
-          fail(id + ": only " + (cache.arrivals() - before) + " of " + names.size() + " joined");
+          fail(id + ": only " + (context.arrivals() - before) + " of " + names.size() + " joined");
         Thread.sleep(2);
       }
     }
@@ -327,8 +357,10 @@ class CachePlanRunnerTest {
                 step.get("case").getAsString(),
                 new ArrayList<>(strings(step.getAsJsonArray("removeMembers"))));
         case "denial-404" -> transport.scriptDenial(step.get("case").getAsString());
-        case "resolved-version" ->
-            transport.scriptResolvedVersion(step.get("version").getAsString());
+        case "resolved-composition" ->
+            transport.scriptResolvedComposition(
+                step.get("composition").getAsString(),
+                step.has("version") ? step.get("version").getAsString() : null);
         default -> throw new AssertionError(id + ": unknown scripted response");
       }
     }
@@ -368,7 +400,7 @@ class CachePlanRunnerTest {
     /** The caller's result still equals what an uncached call decodes from the same response. */
     private void assertIndependent(String name, Outcome outcome) throws Exception {
       if (reference == null) {
-        reference = new CacheReplayTransport(corpus, denialCase, "1.0.0");
+        reference = new CacheReplayTransport(corpus, denialCase, "1.0.0", RESOURCE_ROUTES);
       }
       EzClassifyContext fresh =
           new EzClassifyContext(

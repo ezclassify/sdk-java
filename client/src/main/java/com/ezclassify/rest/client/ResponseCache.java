@@ -12,6 +12,10 @@ final class ResponseCache {
 
   private static final class Entry {
     final CompletableFuture<Object> result = new CompletableFuture<>();
+
+    /** The thread that sends this entry's request, the only one that can fill it. */
+    final Thread loader = Thread.currentThread();
+
     long expiresAtNanos = Long.MAX_VALUE;
   }
 
@@ -105,11 +109,18 @@ final class ResponseCache {
     }
   }
 
+  /**
+   * Discard every entry but the one the calling thread is filling under {@code keepKey}. Another
+   * entry under that key was started by someone else, so its request is not the caller's and goes
+   * with the rest.
+   */
   void clearExcept(String keepKey) {
     synchronized (entries) {
       Entry keep = keepKey == null ? null : entries.get(keepKey);
       entries.clear();
-      if (keep != null) entries.put(keepKey, keep);
+      if (keep != null && keep.loader == Thread.currentThread() && !keep.result.isDone()) {
+        entries.put(keepKey, keep);
+      }
     }
   }
 }

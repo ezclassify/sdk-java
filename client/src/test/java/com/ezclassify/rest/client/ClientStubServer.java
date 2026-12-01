@@ -10,7 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -50,6 +52,14 @@ final class ClientStubServer implements Closeable {
   private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
   private final AtomicInteger requestCount = new AtomicInteger();
   private final AtomicReference<String> resolvedVersionHeader;
+  private final AtomicReference<String> compositionHeader = new AtomicReference<>();
+  private final Map<String, CountDownLatch> gates = new ConcurrentHashMap<>();
+  private final Map<String, AtomicInteger> pathCounts = new ConcurrentHashMap<>();
+
+  /**
+   * How long a held request or a wait for one may last before the test fails instead of hanging.
+   */
+  private static final long WAIT_SECONDS = 10;
 
   /**
    * Create and start a stub server that returns the given canned JSON responses.
@@ -80,7 +90,8 @@ final class ClientStubServer implements Closeable {
     // can share its port number with one of them, and a request meant for this stub then reaches
     // that server instead.
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    executor = Executors.newFixedThreadPool(2);
+    // Unbounded, so a request held at a gate never starves the ones a test sends meanwhile.
+    executor = Executors.newCachedThreadPool();
     server.setExecutor(executor);
     server.createContext("/", this::handle);
     server.start();
@@ -156,6 +167,45 @@ final class ClientStubServer implements Closeable {
   }
 
   /**
+   * Name a composition in {@code X-EzClassify-Resolved-Composition} on every later response, or
+   * {@code null} to send none.
+   */
+  void setCompositionHeader(String composition) {
+    compositionHeader.set(composition);
+  }
+
+  /**
+   * Hold every later request to the path until {@link #release(String)}. Its response is built at
+   * release, so headers changed meanwhile, such as the composition, are the ones it carries.
+   */
+  void hold(String path) {
+    gates.put(path, new CountDownLatch(1));
+  }
+
+  /** Answer the requests held on the path, and stop holding later ones. */
+  void release(String path) {
+    CountDownLatch gate = gates.remove(path);
+    if (gate != null) gate.countDown();
+  }
+
+  /** How many requests have reached the path. */
+  int requestCount(String path) {
+    AtomicInteger count = pathCounts.get(path);
+    return count == null ? 0 : count.get();
+  }
+
+  /** Wait, bounded, until at least {@code count} requests have reached the path. */
+  void awaitRequests(String path, int count) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+    while (requestCount(path) < count) {
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError(requestCount(path) + " of " + count + " requests reached " + path);
+      }
+      Thread.sleep(2);
+    }
+  }
+
+  /**
    * The most recent request captured by the stub, or {@code null} if no request has arrived yet.
    */
   CapturedRequest lastRequest() {
@@ -179,6 +229,7 @@ final class ClientStubServer implements Closeable {
     String path = exchange.getRequestURI().getPath();
     byte[] bodyBytes = exchange.getRequestBody().readAllBytes();
     requestCount.incrementAndGet();
+    pathCounts.computeIfAbsent(path, key -> new AtomicInteger()).incrementAndGet();
     lastRequest.set(
         new CapturedRequest(
             exchange.getRequestMethod(),
@@ -189,11 +240,23 @@ final class ClientStubServer implements Closeable {
                 .collect(
                     Collectors.toUnmodifiableMap(
                         Map.Entry::getKey, entry -> List.copyOf(entry.getValue())))));
+    CountDownLatch gate = gates.get(path);
+    try {
+      if (gate != null && !gate.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("request to " + path + " was held and never released");
+      }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    }
 
     exchange.getResponseHeaders().set("Content-Type", "application/json");
     String resolved = resolvedVersionHeader.get();
     if (resolved != null) {
       exchange.getResponseHeaders().set("X-EzClassify-Resolved-Version", resolved);
+    }
+    String composition = compositionHeader.get();
+    if (composition != null) {
+      exchange.getResponseHeaders().set("X-EzClassify-Resolved-Composition", composition);
     }
     extraHeaders
         .getOrDefault(path, Map.of())

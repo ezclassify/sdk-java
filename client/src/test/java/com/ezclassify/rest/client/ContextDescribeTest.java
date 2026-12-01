@@ -69,18 +69,27 @@ class ContextDescribeTest {
   }
 
   @Test
-  void anUnpinnedBindingReadsTheDescriptionAgainOnceTheCompositionMoves() throws Exception {
+  void theDescriptionIsReadAgainOnceAnAnswerNamesAnotherComposition() throws Exception {
     try (ClientStubServer stub =
-        new ClientStubServer(Map.of(LATEST, description("1.0.0", "1.0.0", "")), "1.0.0")) {
+        new ClientStubServer(
+            Map.of(
+                LATEST,
+                description("1.0.0", "1.0.0", ""),
+                LATEST + "/access/rules",
+                "{\"rules\":[]}"),
+            "1.0.0")) {
+      stub.setCompositionHeader("composition-a");
       EzClassifyContext context = stub.newClient().context("records", "latest");
       assertEquals("1.0.0", context.describeContext().version());
       assertEquals(1, stub.requestCount());
 
       stub.setResponse(LATEST, description("2.0.0", "2.0.0", ""));
-      stub.setResolvedVersionHeader("2.0.0");
-      context.resolve();
+      stub.setCompositionHeader("composition-b");
+      context.access().rules();
+      assertEquals(2, stub.requestCount(), "the answer that names the move is the only trip");
       assertEquals("2.0.0", context.describeContext().version());
-      assertEquals(2, stub.requestCount());
+      assertEquals("2.0.0", context.describeContext().version());
+      assertEquals(3, stub.requestCount(), "the description is read again once, then held");
     }
   }
 

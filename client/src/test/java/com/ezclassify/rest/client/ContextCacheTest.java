@@ -327,7 +327,62 @@ class ContextCacheTest {
   }
 
   @Test
-  void latestBindingClearsOldAnswersWhenResolvedVersionChanges() throws Exception {
+  void anAnswerNamingAnotherCompositionClearsOldAnswersPinnedOrNot() throws Exception {
+    String pinned = PREFIX;
+    try (ClientStubServer stub =
+        new ClientStubServer(
+            Map.of(
+                pinned,
+                ClientStubServer.description(pinned),
+                pinned + "/scheme/process",
+                PROCESS_ENVELOPE),
+            "1.0.0")) {
+      stub.setCompositionHeader("composition-a");
+      try (EzClassifyClient client = stub.newClient()) {
+        EzClassifyContext context = client.context("cache-test", "1.0.0");
+        context.scheme().process("H");
+        context.scheme().process("H");
+        assertEquals(2, stub.requestCount(), "connect, then one process");
+
+        // Republishing a floating component moves the composition at the same version. Another
+        // answer reports it, and is held as the new composition's.
+        stub.setCompositionHeader("composition-b");
+        context.scheme().process("K");
+        context.scheme().process("H");
+        context.scheme().process("H");
+        context.scheme().process("K");
+        assertEquals(4, stub.requestCount(), "the move clears process; its next answer is held");
+      }
+    }
+  }
+
+  @Test
+  void anErrorNamingAnotherCompositionClearsOldAnswersToo() throws Exception {
+    try (ClientStubServer stub =
+        new ClientStubServer(
+            Map.of(
+                PREFIX,
+                ClientStubServer.description(PREFIX),
+                PREFIX + "/scheme/process",
+                PROCESS_ENVELOPE,
+                PREFIX + "/scheme/suggest",
+                "{\"error\":\"bad input\",\"code\":\"INVALID_INPUT\"}"),
+            "1.0.0")) {
+      stub.setStatus(PREFIX + "/scheme/suggest", 400);
+      stub.setCompositionHeader("composition-a");
+      try (EzClassifyClient client = stub.newClient()) {
+        EzClassifyContext context = client.context("cache-test", "1.0.0");
+        context.scheme().process("H");
+        stub.setCompositionHeader("composition-b");
+        assertThrows(InvalidInputException.class, () -> context.scheme().suggest("H"));
+        context.scheme().process("H");
+        assertEquals(4, stub.requestCount());
+      }
+    }
+  }
+
+  @Test
+  void aMovedResolvedVersionAloneClearsNothing() throws Exception {
     String latest = "/v1/ctx/cache-test/latest";
     try (ClientStubServer stub =
         new ClientStubServer(
@@ -337,24 +392,21 @@ class ContextCacheTest {
                 latest + "/scheme/process",
                 PROCESS_ENVELOPE),
             "1.0.0")) {
+      stub.setCompositionHeader("composition-a");
       try (EzClassifyClient client = stub.newClient()) {
         EzClassifyContext context = client.context("cache-test", "latest");
         context.scheme().process("H");
-        context.scheme().process("H");
-        assertEquals(2, stub.requestCount());
-
         stub.setResolvedVersionHeader("2.0.0");
-        context.resolve();
+        context.scheme().process("K");
         assertEquals("2.0.0", context.resolvedVersion());
         context.scheme().process("H");
-        context.scheme().process("H");
-        assertEquals(4, stub.requestCount());
+        assertEquals(3, stub.requestCount(), "connect, two processes; the first still held");
       }
     }
   }
 
   @Test
-  void aBindingWithoutAVersionIsUnpinnedRefusesDecisionCachingAndFollowsTheResolvedVersion()
+  void aBindingWithoutAVersionIsUnpinnedRefusesDecisionCachingAndFollowsTheComposition()
       throws Exception {
     String describe = "/v1/ctx/cache-test/latest";
     try (ClientStubServer stub =
@@ -365,6 +417,7 @@ class ContextCacheTest {
                 "/v1/ctx/cache-test/scheme/process",
                 PROCESS_ENVELOPE),
             "1.0.0")) {
+      stub.setCompositionHeader("composition-a");
       try (EzClassifyClient client =
           new EzClassifyClient(stub.url(), new RestClientCredentials(null, "signed-context"))) {
         EzClassifyContext context = client.context("cache-test");
@@ -372,8 +425,8 @@ class ContextCacheTest {
         context.scheme().process("H");
         assertEquals(2, stub.requestCount());
 
-        stub.setResolvedVersionHeader("2.0.0");
-        context.resolve();
+        stub.setCompositionHeader("composition-b");
+        context.scheme().process("K");
         context.scheme().process("H");
         context.scheme().process("H");
         assertEquals(4, stub.requestCount());

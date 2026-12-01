@@ -23,6 +23,8 @@ public final class com.ezclassify.rest.client.AggregateOptions$Builder {
   public com.ezclassify.rest.client.AggregateOptions$Builder outputFormat(java.lang.String);
   public com.ezclassify.rest.client.AggregateOptions$Builder surface(java.lang.String);
 }
+public final class com.ezclassify.rest.client.BodyLimitException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
 public final class com.ezclassify.rest.client.ContextAccess {
   public com.ezclassify.rest.contract.ContextAccessDecisionResult check(java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.Map<java.lang.String, java.lang.Object>);
   public com.ezclassify.rest.contract.ContextAccessDecisionResult check(java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.Map<java.lang.String, java.lang.Object>, java.util.Map<java.lang.String, java.lang.Object>);
@@ -215,6 +217,10 @@ public final class com.ezclassify.rest.client.FactsValidateOptions$Builder {
   public com.ezclassify.rest.client.FactsValidateOptions$Builder parts(java.util.List<java.lang.String>);
   public com.ezclassify.rest.client.FactsValidateOptions$Builder surface(java.lang.String);
 }
+public final class com.ezclassify.rest.client.GuideNotFoundException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
+public final class com.ezclassify.rest.client.InvalidInputException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
 public final class com.ezclassify.rest.client.MalformedResponseException extends com.ezclassify.rest.client.EzClassifyClientException {
   public java.lang.String path();
 }
@@ -292,6 +298,10 @@ public final class com.ezclassify.rest.client.ScanOptions$Builder {
   public com.ezclassify.rest.client.ScanOptions$Builder inputFormat(java.lang.String);
   public com.ezclassify.rest.client.ScanOptions$Builder outputFormat(java.lang.String);
 }
+public final class com.ezclassify.rest.client.ServerTimeoutException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
+public final class com.ezclassify.rest.client.ServiceUnavailableException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
 public final class com.ezclassify.rest.client.SpecVersion {
   public static final java.lang.String CLIENT_SPEC_VERSION = "1.0.0";
 }
@@ -334,6 +344,9 @@ public final class com.ezclassify.rest.client.ValidateOptions$Builder {
   public com.ezclassify.rest.client.ValidateOptions$Builder outputFormat(java.lang.String);
   public com.ezclassify.rest.client.ValidateOptions$Builder parts(java.util.List<java.lang.String>);
   public com.ezclassify.rest.client.ValidateOptions$Builder surface(java.lang.String);
+}
+public final class com.ezclassify.rest.client.WorkLimitException extends com.ezclassify.rest.client.EzClassifyClientException {
+  public com.ezclassify.rest.contract.RecognitionLimit limit();
 }
 public final class com.ezclassify.rest.contract.AccessComparisonResult extends java.lang.Record {
   public boolean matched();
@@ -2963,6 +2976,7 @@ public final class com.ezclassify.rest.contract.RecognitionLimit extends com.ezc
   public static final com.ezclassify.rest.contract.RecognitionLimit INPUT_LENGTH;
   public static final com.ezclassify.rest.contract.RecognitionLimit LIVE_STATES;
   public static final com.ezclassify.rest.contract.RecognitionLimit LOOKUPS;
+  public static final com.ezclassify.rest.contract.RecognitionLimit SWEEP;
   public static final com.ezclassify.rest.contract.RecognitionLimit TRANSITIONS;
   public static java.util.List<com.ezclassify.rest.contract.RecognitionLimit> values();
 }
@@ -2972,6 +2986,7 @@ public final class com.ezclassify.rest.contract.RecognitionLimit$Value extends j
   public static final com.ezclassify.rest.contract.RecognitionLimit$Value INPUT_LENGTH;
   public static final com.ezclassify.rest.contract.RecognitionLimit$Value LIVE_STATES;
   public static final com.ezclassify.rest.contract.RecognitionLimit$Value LOOKUPS;
+  public static final com.ezclassify.rest.contract.RecognitionLimit$Value SWEEP;
   public static final com.ezclassify.rest.contract.RecognitionLimit$Value TRANSITIONS;
   public static final com.ezclassify.rest.contract.RecognitionLimit$Value UNKNOWN;
 }
@@ -3251,15 +3266,13 @@ public final class com.ezclassify.rest.contract.RuleWhenQuantifier extends java.
 }
 public final class com.ezclassify.rest.contract.ScanLimits extends java.lang.Record {
   public com.ezclassify.rest.contract.RecognitionLimit limitHit();
-  public com.ezclassify.rest.contract.ScanLimits(com.ezclassify.rest.contract.RecognitionLimit, java.lang.Boolean, int, com.ezclassify.rest.contract.ScanStatus);
+  public com.ezclassify.rest.contract.ScanLimits(com.ezclassify.rest.contract.RecognitionLimit, int, com.ezclassify.rest.contract.ScanStatus);
   public com.ezclassify.rest.contract.ScanStatus status();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public int regionsFound();
-  public java.lang.Boolean regionsCapped();
   public static final java.lang.String JSON_FIELD_LIMIT_HIT = "limitHit";
-  public static final java.lang.String JSON_FIELD_REGIONS_CAPPED = "regionsCapped";
   public static final java.lang.String JSON_FIELD_REGIONS_FOUND = "regionsFound";
   public static final java.lang.String JSON_FIELD_STATUS = "status";
 }
@@ -3302,7 +3315,6 @@ public final class com.ezclassify.rest.contract.ScanStatus extends com.ezclassif
   public static com.ezclassify.rest.contract.ScanStatus fromWire(java.lang.String);
   public static final com.ezclassify.rest.contract.ScanStatus COMPLETE;
   public static final com.ezclassify.rest.contract.ScanStatus RESOURCE_LIMIT;
-  public static final com.ezclassify.rest.contract.ScanStatus TRUNCATED;
   public static java.util.List<com.ezclassify.rest.contract.ScanStatus> values();
 }
 public final class com.ezclassify.rest.contract.ScanStatus$Value extends java.lang.Enum<com.ezclassify.rest.contract.ScanStatus$Value> {
@@ -3310,7 +3322,6 @@ public final class com.ezclassify.rest.contract.ScanStatus$Value extends java.la
   public static com.ezclassify.rest.contract.ScanStatus$Value[] values();
   public static final com.ezclassify.rest.contract.ScanStatus$Value COMPLETE;
   public static final com.ezclassify.rest.contract.ScanStatus$Value RESOURCE_LIMIT;
-  public static final com.ezclassify.rest.contract.ScanStatus$Value TRUNCATED;
   public static final com.ezclassify.rest.contract.ScanStatus$Value UNKNOWN;
 }
 public final class com.ezclassify.rest.contract.SchemeScope extends java.lang.Record {

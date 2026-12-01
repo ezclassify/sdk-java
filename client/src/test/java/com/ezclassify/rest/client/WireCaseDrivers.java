@@ -26,6 +26,7 @@ final class WireCaseDrivers {
           Map.entry("ctx-list.ok", Boundary.PUBLIC),
           Map.entry("ctx-versions.ok", Boundary.PUBLIC),
           Map.entry("ctx-describe.ok", Boundary.PUBLIC),
+          Map.entry("ctx-describe.pinned", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.ok", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.empty-text", Boundary.PRIVATE),
           Map.entry("ctx-describe.presets", Boundary.PUBLIC),
@@ -44,6 +45,7 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-apply-preset.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-apply-preset.unknown", Boundary.PUBLIC),
           Map.entry("ctx-scheme-summary.full", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-summary.not-modified", Boundary.PRIVATE),
           Map.entry("ctx-scheme-concepts.full", Boundary.PUBLIC),
           Map.entry("ctx-scheme-categories.full", Boundary.PUBLIC),
           Map.entry("ctx-scheme-formats.full", Boundary.PUBLIC),
@@ -89,6 +91,7 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-check-coverage.pipeline-narrowed", Boundary.PUBLIC),
           Map.entry("ctx-scheme-describe-concept.unknown-concept", Boundary.PUBLIC),
           Map.entry("ctx-scheme-describe-concept.ok", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-describe-concept.work-limit", Boundary.PUBLIC),
           Map.entry("ctx-access-check.marking", Boundary.PUBLIC),
           Map.entry("ctx-access-check.assertions", Boundary.PUBLIC),
           Map.entry("ctx-access-check.two-attributes", Boundary.PUBLIC),
@@ -102,6 +105,8 @@ final class WireCaseDrivers {
           Map.entry("ctx-guide-view.by-id", Boundary.PUBLIC),
           Map.entry("ctx-guide-view.ok", Boundary.PUBLIC),
           Map.entry("ctx-guide-view.marked", Boundary.PUBLIC),
+          Map.entry("ctx-guide-view.unknown-guide", Boundary.PUBLIC),
+          Map.entry("ctx-guide-view.blank-guide", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-describe.ok", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-describe.marked", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-translate.marking", Boundary.PUBLIC),
@@ -153,6 +158,11 @@ final class WireCaseDrivers {
       "getReady is an orchestrator readiness probe with no SDK method; ping() sends getHealth,"
           + " which carries the version handshake a caller needs.";
 
+  static final String CONDITIONAL_READ =
+      "The client never sends If-None-Match: the HTTP cache beneath it is transport. The raw seam"
+          + " sends the validator such a cache would and pins that a 304 is refused, never read as"
+          + " an answer.";
+
   /** Why each privately driven case cannot go through the public API. */
   static final Map<String, String> PRIVATE_REASONS =
       Map.ofEntries(
@@ -160,6 +170,7 @@ final class WireCaseDrivers {
               "ctx-document-audit.empty-text",
               "Literal request omits responseProfile; public audit intentionally supplies STANDARD."),
           Map.entry("ready.ok", NO_SDK_OPERATION),
+          Map.entry("ctx-scheme-summary.not-modified", CONDITIONAL_READ),
           Map.entry("ctx-scheme-validate.both-sources", CLOSED_REQUEST),
           Map.entry("ctx-scheme-validate.no-source", CLOSED_REQUEST),
           Map.entry("ctx-scheme-aggregate.input-format-with-sets", CLOSED_REQUEST),
@@ -236,6 +247,12 @@ final class WireCaseDrivers {
         case "scheme/describe-concept" -> {
           return s.describeConcept(query.get("conceptId"), query.get("categoryId"));
         }
+        case "scheme/view" -> {
+          return s.view();
+        }
+        case "guide/view" -> {
+          return ctx.guide().view(query.get("guideId"));
+        }
         default -> {}
       }
       // The marked policy's case reads the policy's own marking off the same body.
@@ -283,7 +300,6 @@ final class WireCaseDrivers {
               facts(body),
               RenderOptions.builder().outputFormat(optional(body, "outputFormat")).build());
       case "scheme/diff" -> s.diff(text(body, "a"), text(body, "b"));
-      case "scheme/view" -> s.view();
       case "scheme/notices" -> s.notices(facts(body));
       case "scheme/scan" -> s.scan(text(body, "text"));
       case "scheme/aggregate" ->
@@ -306,7 +322,6 @@ final class WireCaseDrivers {
                   .evaluate(
                       text(body, "guideId"),
                       strings(body, "selectedRuleIds").toArray(String[]::new));
-      case "guide/view" -> ctx.guide().view(optional(body, "guideId"));
       case "crosswalk/translate" ->
           body.has("assertions")
               ? ctx.crosswalk().translate(text(body, "crosswalkId"), facts(body))

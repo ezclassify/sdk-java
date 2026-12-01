@@ -232,20 +232,22 @@ The server decides which keys exist. A key the Context does not hold is a 404 `s
 
 ## Response caching
 
-A Context handle answers a repeated identical question from memory. These operations are cached: `process`, `validate`, `explain`, `render`, `diff`, `aggregate`, `aggregateAssertions`, `applyPreset`, `suggest`, `suggestForCategories`, `scan`, `describeConcept`, `access().rules()`, `access().marking()`, and `describeCrosswalks()`. Every other operation reaches the server on every call.
+A Context handle answers a repeated identical question from memory. These operations are cached: `process`, `validate`, `explain`, `render`, `diff`, `aggregate`, `aggregateAssertions`, `applyPreset`, `suggest`, `suggestForCategories`, `scan`, `describeConcept`, the scheme and guide `view()`, `access().rules()`, `access().marking()`, and `describeCrosswalks()`. The [scheme reads](#reading-the-scheme-itself) and the Context description are held as connection state, described below. Every other operation reaches the server on every call.
 
 - **Keys.** The scheme view and every field of the request are part of the key, so two `process` calls that name different `outputs` or `suggestFor` are two entries, and `explain` never answers from a `process` entry for the same input. Member order and members left unset do not change the key.
 - **Concurrent calls.** Identical calls made while one is in flight share that one HTTP request. A request that runs longer than its lifetime stays joinable.
 - **Failures.** A refused request and a 200 whose body is missing a required member are never kept. The next call goes back to the server.
 - **Results.** Every call gets its own freshly decoded result, so changing one never affects another caller or a later cached read.
-- **Lifetime.** A concrete Context version is immutable, so its entries stay until LRU eviction or `context.clearCache()`. A `latest` binding, and one that names no version, keeps entries for five minutes, two minutes for scans, and one hour for concept descriptions and the access-rule list.
-- **Invalidation.** A response that names a different resolved version than the one the entries were answered under clears them. So does a 401 and the runtime's constant `{"error":"not_found"}` refusal, whatever credential the handle holds. A 404 that names a missing concept or scheme is an answer about that resource and leaves the cache alone. A handle belongs to one caller identity; build a new one when the caller changes.
+- **Lifetime.** Under a concrete Context version, entries stay until the composition moves, LRU eviction at 500 entries, or `context.clearCache()`. A `latest` binding, and one that names no version, keeps entries for five minutes, two minutes for scans, and one hour for concept descriptions, the access-rule list and the crosswalk inventory. These lifetimes are fixed.
+- **Invalidation.** Every answer names the composition that produced it: each component the Context resolves to, at its resolved version and content. When an answer, a success or an error, names a different composition than the one the handle holds, even one it held before, the handle drops its cached entries, the held description and the held scheme reads at once, pinned or not, because a floating component can be republished under the same Context version. The answer that reported the move belongs to the new composition and is kept. Any other answer that was in flight across the move reaches its caller but is not kept, so the handle never holds a mix of two compositions. A different resolved version on its own changes nothing. A 401 and the runtime's constant `{"error":"not_found"}` refusal also clear the entries, whatever credential the handle holds. A 404 that names a missing concept, scheme or guide is an answer about that resource and leaves the cache alone. A handle belongs to one caller identity; build a new one when the caller changes.
 
-Access checks reach the server on every call so each decision appears in its audit trail. Document and guide operations, `access().describeRequirements`, and `crosswalk().translate` are never cached, and neither are the [scheme reads](#reading-the-scheme-itself): `summary`, `concepts`, `categories`, `formats`, `scopes`, and `labelPresets` ask the server every time.
+Access checks reach the server on every call so each decision appears in its audit trail. Document operations, guide scan and evaluate, `access().describeRequirements`, `scheme().checkCoverage` and `scheme().notices`, and `crosswalk().translate` are never cached.
+
+The scheme reads, `summary`, `concepts`, `categories`, `formats`, `scopes` and `labelPresets`, are not operation answers. Each reaches the server once per scheme view and is then held with the connection: a repeat costs no request, `clearCache()` leaves it in place, and it never expires. It is read again only after an answer names a different composition. Callers that read the same one at once share one request. A scheme read always goes to a concrete version: the binding's own, with no description request, or, under `latest` or a server-chosen version, the one the Context description names.
 
 When supplying cache options or credentials, keep the version argument: `client.context("my-context", null, options)` or `EzClassifyClient.connect(baseUrl, "my-context", null, credentials)`. A `null` version lets the server choose while keeping these overloads unambiguous.
 
-Use `new ContextCacheOptions(true)` to disable response caching for a handle. The `clearCache()` method drops retained operation answers without dropping the Context binding or its description.
+Use `new ContextCacheOptions(true)` to disable response caching for a handle. The `clearCache()` method drops retained operation answers without dropping the Context binding, its description or its held scheme reads.
 
 ### Recording what answered
 
@@ -258,7 +260,7 @@ for (CtxComponentDescriptor crosswalk : description.crosswalks()) {
 }
 ```
 
-The description is read once when the handle connects and held, not cached with the operation answers. `clearCache()` leaves it in place. Under `latest`, or without a version, it is read again the first time you ask after a response reports a different resolved version.
+The description is read once when the handle connects and held, not cached with the operation answers. Connecting reads nothing else, and `resolve()` sends nothing once the description is held. `clearCache()` leaves it in place. It is read again the first time you ask after an answer names a different composition, and callers that ask at once share that one request.
 
 ## Modules
 
@@ -297,9 +299,20 @@ To run it against your runtime, pass its base URL, Context id and version in `-D
 
 A request the caller builds wrongly, such as a missing required argument, fails before it is sent with `IllegalArgumentException`. A success response that is not what the contract promises, because it is not JSON or lacks a member the contract requires, raises `MalformedResponseException`, a subclass of `EzClassifyClientException` whose `path()` names the missing member, such as `$.result.errors[0].message`. Such an answer is never cached; the next call asks the server again.
 
-A response with a status of 400 or above raises `EzClassifyClientException`. `statusCode()` is the HTTP status, `code()` and `detail()` carry the server's stable error code and sanitized detail when it sent them, and `getMessage()` is the public error text. Classify on `code()`, not on the message. The server refuses a request with a query parameter or body field its operation does not declare, so a request the client builds never carries one; a 400 means the request is wrong, not that it is worth sending again.
+A response with a status of 400 or above raises `EzClassifyClientException`. `statusCode()` is the HTTP status, `code()` and `detail()` carry the server's stable error code and sanitized detail when it sent them, and `getMessage()` is the public error text. Classify on the type or on `code()`, not on the message. The refusals worth a branch arrive as subclasses:
 
-A 429 means the server's rate limit answered. `retryAfter()` is a `Duration`: the `Retry-After` header when the response has one, otherwise the `retryAfter` seconds in the body, and `null` when the server gave neither. Any other error returns `null`. The client never waits or retries for you, so decide whether and when to send the request again:
+| Exception | Status and code | What to do |
+| --- | --- | --- |
+| `InvalidInputException` | 400 `INVALID_INPUT` | Fix the request. `detail()` names what was refused when the server can say, such as `query: limit`. |
+| `BodyLimitException` | 413 `BODY_LIMIT` | The body is over the deployment's size limit. Send less. |
+| `WorkLimitException` | 413 `WORK_LIMIT` | The call reached the deployment's work ceiling and returned nothing. `limit()` names the ceiling, such as `RecognitionLimit.SWEEP`. Send less, such as fewer entries or a shorter document. |
+| `GuideNotFoundException` | 404 `guide_not_found` | The Context holds no guide with the `guideId` you sent, a blank one included. The client sends the id as you give it and leaves the check to the server. An unknown Context or scheme stays the base type. |
+| `ServiceUnavailableException` | 503 | The server is busy, or a source the Context resolves from is down. `retryAfter()` says how long to wait when the server is busy. |
+| `ServerTimeoutException` | 504 | The request ran past the server's own time limit. It may succeed when the server is less busy. |
+
+The server refuses a request with a query parameter or body field its operation does not declare, so a request the client builds never carries one; a 400 means the request is wrong, not that it is worth sending again. The same holds for a 413: the same request gets the same answer. A scan is the exception to `WORK_LIMIT`: one that reaches the ceiling while reading answers with what it read, and its `limits` report how far it got.
+
+A 429 means the server's rate limit answered. `retryAfter()` is a `Duration`: the `Retry-After` header when the response has one, otherwise the `retryAfter` seconds in the body, and `null` when the server gave neither. A busy 503 carries it in the header only. Any other error returns `null`. The client never waits or retries for you, so decide whether and when to send the request again:
 
 ```java
 try {

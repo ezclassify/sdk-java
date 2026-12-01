@@ -8,6 +8,11 @@ import java.time.Duration;
  * contract promises. The HTTP status code, when one was received, is accessible via {@link
  * #statusCode()}; it is 0 for failures that carry no error status.
  *
+ * <p>The refusals a caller is expected to branch on arrive as subclasses: {@link
+ * InvalidInputException}, {@link BodyLimitException}, {@link WorkLimitException}, {@link
+ * ServiceUnavailableException} and {@link ServerTimeoutException}. Every other error status arrives
+ * as this type, with the same fields.
+ *
  * <p>A call that runs past its deadline fails with status 0 and a {@link
  * java.net.http.HttpTimeoutException} cause. A call ended by interrupting its thread fails with
  * status 0 and an {@link InterruptedException} cause, and the thread's interrupt flag stays set.
@@ -90,13 +95,14 @@ public class EzClassifyClientException extends RuntimeException {
   }
 
   /**
-   * How long the server asks the caller to wait before sending the request again. Only a {@code
-   * 429} rate-limit refusal carries it: the {@code Retry-After} header when present, otherwise the
-   * body's {@code retryAfter}. The client never waits or retries on its own; the caller decides
-   * whether and when to send the request again.
+   * How long the server asks the caller to wait before sending the request again. A {@code 429}
+   * rate-limit refusal carries it, in the {@code Retry-After} header when present and otherwise in
+   * the body's {@code retryAfter}, and a busy {@code 503} carries it in the header. The client
+   * never waits or retries on its own; the caller decides whether and when to send the request
+   * again.
    *
-   * @return the wait the server asked for, or {@code null} when the error is not a rate-limit
-   *     refusal or the server gave no usable value
+   * @return the wait the server asked for, or {@code null} when the error is neither of those or
+   *     the server gave no usable value
    */
   public Duration retryAfter() {
     return retryAfter;

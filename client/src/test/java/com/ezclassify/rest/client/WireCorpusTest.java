@@ -41,13 +41,13 @@ class WireCorpusTest {
   void exactLiteralCoverage() throws Exception {
     var corpus = corpus();
     corpus.requireIds(WireCaseDrivers.DRIVERS.keySet());
-    assertEquals(111, corpus.cases.size());
+    assertEquals(116, corpus.cases.size());
     assertEquals(
-        85,
+        89,
         WireCaseDrivers.DRIVERS.values().stream()
             .filter(v -> v == WireCaseDrivers.Boundary.PUBLIC)
             .count());
-    assertEquals(26, WireCaseDrivers.PRIVATE_REASONS.size());
+    assertEquals(27, WireCaseDrivers.PRIVATE_REASONS.size());
     assertEquals(
         WireCaseDrivers.PRIVATE_REASONS.keySet(),
         WireCaseDrivers.DRIVERS.entrySet().stream()
@@ -111,9 +111,14 @@ class WireCorpusTest {
                     exchange.getRequestHeaders());
             for (var header : selected.responseHeaders().entrySet())
               exchange.getResponseHeaders().set(header.getKey(), header.getValue().getAsString());
-            byte[] bytes = selected.responseBody().toString().getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(selected.status(), bytes.length);
-            exchange.getResponseBody().write(bytes);
+            if (selected.responseBody().isJsonNull()) {
+              // A recorded exchange with no body, such as a 304, is sent with none.
+              exchange.sendResponseHeaders(selected.status(), -1);
+            } else {
+              byte[] bytes = selected.responseBody().toString().getBytes(StandardCharsets.UTF_8);
+              exchange.sendResponseHeaders(selected.status(), bytes.length);
+              exchange.getResponseBody().write(bytes);
+            }
           } catch (Throwable error) {
             handlerFailures.add(error);
             byte[] bytes = "{\"error\":\"unrecorded request\"}".getBytes(StandardCharsets.UTF_8);
@@ -127,9 +132,15 @@ class WireCorpusTest {
     String base = "http://127.0.0.1:" + server.getAddress().getPort();
     var observed =
         new ObservedHttpClient(
-            c.id().equals("route-miss.route-not-found")
-                ? java.util.Map.of("x-ezclassify-context-token", "fixture-context-carrier")
-                : java.util.Map.of());
+            switch (c.id()) {
+              case "route-miss.route-not-found" ->
+                  java.util.Map.of("x-ezclassify-context-token", "fixture-context-carrier");
+              // The validator a transport cache would send; the client itself sends none.
+              case "ctx-scheme-summary.not-modified" ->
+                  java.util.Map.of(
+                      "if-none-match", c.requestHeaders().get("if-none-match").getAsString());
+              default -> java.util.Map.<String, String>of();
+            });
     try {
       Object value = null;
       Throwable thrown = null;
@@ -169,15 +180,24 @@ class WireCorpusTest {
             List.of(header.getValue().getAsString()),
             response.headers().allValues(header.getKey()),
             c.id() + ": " + header.getKey());
-      if (c.status() >= 400) {
+      if (c.status() >= 300) {
+        // A 304 is not an operation result either: nothing the client asked for came back.
         assertInstanceOf(EzClassifyClientException.class, thrown, c.id());
         var error = (EzClassifyClientException) thrown;
         assertEquals(c.status(), error.statusCode(), c.id());
-        var body = c.responseBody().getAsJsonObject();
+        var body =
+            c.responseBody().isJsonObject() ? c.responseBody().getAsJsonObject() : new JsonObject();
         assertEquals(optional(body, "code"), error.code(), c.id());
         assertEquals(optional(body, "detail"), error.detail(), c.id());
         if (body.has("error"))
           assertEquals(body.get("error").getAsString(), error.getMessage(), c.id());
+        if ("guide_not_found".equals(error.code()))
+          assertInstanceOf(GuideNotFoundException.class, error, c.id());
+        if ("WORK_LIMIT".equals(error.code())) {
+          var limited = assertInstanceOf(WorkLimitException.class, error, c.id());
+          assertEquals(
+              error.detail().substring("workLimit: ".length()), limited.limit().toWire(), c.id());
+        }
       } else {
         assertNull(thrown, c.id());
         if (c.id().startsWith("ctx-describe."))

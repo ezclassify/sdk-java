@@ -134,8 +134,33 @@ class RateLimitRetryAfterTest {
   }
 
   @Test
-  void onlyARateLimitRefusalCarriesAWait() throws Exception {
-    for (int status : new int[] {400, 404, 500, 503}) {
+  void aBusyRefusalCarriesTheHeaderWaitAsATypedError() throws Exception {
+    try (ClientStubServer stub = new ClientStubServer(Map.of("/v1/ctx", "{\"error\":\"busy\"}"))) {
+      stub.setStatus("/v1/ctx", 503);
+      stub.setHeader("/v1/ctx", "Retry-After", "5");
+      ServiceUnavailableException error =
+          assertThrows(ServiceUnavailableException.class, () -> stub.newClient().listContexts());
+      assertEquals(503, error.statusCode());
+      assertEquals(Duration.ofSeconds(5), error.retryAfter());
+    }
+  }
+
+  @Test
+  void aSourceOutageWithoutAWaitLeavesItNull() throws Exception {
+    try (ClientStubServer stub =
+        new ClientStubServer(
+            Map.of("/v1/ctx", "{\"error\":\"source unavailable\",\"retryAfter\":5}"))) {
+      // A busy refusal's wait travels only in the header; a body member does not stand in for it.
+      stub.setStatus("/v1/ctx", 503);
+      ServiceUnavailableException error =
+          assertThrows(ServiceUnavailableException.class, () -> stub.newClient().listContexts());
+      assertNull(error.retryAfter());
+    }
+  }
+
+  @Test
+  void onlyARateLimitOrBusyRefusalCarriesAWait() throws Exception {
+    for (int status : new int[] {400, 404, 500, 504}) {
       try (ClientStubServer stub =
           new ClientStubServer(Map.of("/v1/ctx", "{\"error\":\"no\",\"retryAfter\":5}"))) {
         stub.setStatus("/v1/ctx", status);

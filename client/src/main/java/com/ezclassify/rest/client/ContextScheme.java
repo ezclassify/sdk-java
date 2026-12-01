@@ -73,9 +73,13 @@ import java.util.Map;
  *
  * <p>{@link #summary()}, {@link #concepts()}, {@link #categories()}, {@link #formats()}, {@link
  * #scopes()} and {@link #labelPresets()} read what the view's scheme declares rather than operate
- * on a marking. Each answers the bare resource, with no result envelope, and each reaches the
- * server on every call; the response cache holds operations, not these reads. A crosswalk's source
- * and target are read through their own views.
+ * on a marking. Each answers the bare resource, with no result envelope. Each reaches the server
+ * the first time it is read and is then held as connection state, so a repeat costs no request,
+ * {@link EzClassifyContext#clearCache()} leaves it in place and it never expires. It is read again
+ * only after an answer reports that the Context's composition has moved. A resource is read at a
+ * concrete version: the binding's own, or under {@code latest} or a version the server chooses, the
+ * one the Context description names. A crosswalk's source and target are read through their own
+ * views.
  *
  * <h2 id="formats">Formats and outputs</h2>
  *
@@ -843,14 +847,15 @@ public final class ContextScheme {
   /**
    * Build a render-ready structural view of this view's scheme.
    *
+   * <p>The view is a cached operation: a repeat costs no request, within five minutes on an
+   * unpinned binding and for as long as the composition holds under a concrete version.
+   *
    * @return the structural view, with the scheme's concepts grouped by category
    */
   public ContextSchemeViewResult view() {
     return ContextJson.project(
-        ctx.postResult(
-            at("scheme/view"),
-            new JsonObject(),
-            value -> WireJson.fromTree(value, SchemeViewResponse.class)),
+        ctx.getResult(
+            at("scheme/view"), value -> WireJson.fromTree(value, SchemeViewResponse.class)),
         ContextSchemeViewResult::new);
   }
 
@@ -859,7 +864,8 @@ public final class ContextScheme {
    *
    * <p>The summary is the scheme's identity and presentation: id, version, name, description, the
    * default scope and render formats, the display vocabulary and color rules. It answers the bare
-   * resource with no result envelope, and it reaches the server on every call.
+   * resource with no result envelope, and is held after the first read (see <a
+   * href="#resources">Reading the scheme itself</a>).
    *
    * @return the scheme summary
    * @throws EzClassifyClientException if the server rejects the request, including a 404 for a

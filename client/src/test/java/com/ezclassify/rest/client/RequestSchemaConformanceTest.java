@@ -245,7 +245,6 @@ class RequestSchemaConformanceTest {
             x -> x.scheme().checkCoverage(List.of("L"), "H", "portion", "banner")));
     c.put("scheme.diff", new Case("scheme/diff", x -> x.scheme().diff("H", "L", "portion")));
     c.put("scheme.notices", new Case("scheme/notices", x -> x.scheme().notices(List.of(LEVEL))));
-    c.put("scheme.view", new Case("scheme/view", x -> x.scheme().view()));
     c.put(
         "scheme.apply-preset",
         new Case("scheme/apply-preset", x -> x.scheme().applyPreset("default-label", "banner")));
@@ -255,7 +254,6 @@ class RequestSchemaConformanceTest {
         "guide.evaluateMany",
         new Case(
             "guide/evaluate", x -> x.guide().evaluateMany(new GuideRuleSelection("g1", "r1"))));
-    c.put("guide.view", new Case("guide/view", x -> x.guide().view("g1")));
     c.put(
         "access.check-map",
         new Case(
@@ -422,6 +420,17 @@ class RequestSchemaConformanceTest {
               return null;
             }));
     c.put(
+        "scheme.view",
+        new GetCase(CTX_PREFIX + "scheme/view", url -> context(url).scheme().view()));
+    c.put(
+        "scheme.view-of-scheme",
+        new GetCase(
+            CTX_PREFIX + "scheme/view", url -> context(url).schemes().get("source/a").view()));
+    c.put("guide.view", new GetCase(CTX_PREFIX + "guide/view", url -> context(url).guide().view()));
+    c.put(
+        "guide.view-by-id",
+        new GetCase(CTX_PREFIX + "guide/view", url -> context(url).guide().view("g1")));
+    c.put(
         "scheme.summary",
         new GetCase(CTX_PREFIX + "scheme", url -> context(url).scheme().summary()));
     c.put(
@@ -545,9 +554,15 @@ class RequestSchemaConformanceTest {
     assertTrue(
         SPEC.declaredQueryParameters("get", CTX_PREFIX + "scheme/describe-concept")
             .containsAll(Set.of("conceptId", "categoryId", "view")));
+    assertEquals(Set.of("guideId"), SPEC.declaredQueryParameters("get", CTX_PREFIX + "guide/view"));
     for (String path :
         List.of(
-            "scheme", "scheme/concepts", "scheme/categories", "scheme/formats", "scheme/scopes")) {
+            "scheme",
+            "scheme/concepts",
+            "scheme/categories",
+            "scheme/formats",
+            "scheme/scopes",
+            "scheme/view")) {
       assertEquals(Set.of("scheme"), SPEC.declaredQueryParameters("get", CTX_PREFIX + path), path);
     }
     // Every scheme operation takes the selector and nothing else in its query.
