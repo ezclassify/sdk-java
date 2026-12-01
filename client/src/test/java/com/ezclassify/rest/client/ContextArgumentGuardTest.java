@@ -143,7 +143,6 @@ class ContextArgumentGuardTest {
     assertThrows(IllegalArgumentException.class, () -> guide.scan(null));
     assertThrows(IllegalArgumentException.class, () -> guide.scan(null, "g1"));
     assertThrows(IllegalArgumentException.class, () -> guide.evaluate(null, "r1"));
-    assertThrows(IllegalArgumentException.class, () -> guide.evaluate("  ", "r1"));
     assertThrows(IllegalArgumentException.class, () -> guide.evaluate("g1", (String[]) null));
   }
 

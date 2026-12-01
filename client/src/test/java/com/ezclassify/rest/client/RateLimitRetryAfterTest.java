@@ -148,7 +148,9 @@ class RateLimitRetryAfterTest {
   @Test
   void aSourceOutageWithoutAWaitLeavesItNull() throws Exception {
     try (ClientStubServer stub =
-        new ClientStubServer(Map.of("/v1/ctx", "{\"error\":\"source unavailable\"}"))) {
+        new ClientStubServer(
+            Map.of("/v1/ctx", "{\"error\":\"source unavailable\",\"retryAfter\":5}"))) {
+      // A busy refusal's wait travels only in the header; a body member does not stand in for it.
       stub.setStatus("/v1/ctx", 503);
       ServiceUnavailableException error =
           assertThrows(ServiceUnavailableException.class, () -> stub.newClient().listContexts());

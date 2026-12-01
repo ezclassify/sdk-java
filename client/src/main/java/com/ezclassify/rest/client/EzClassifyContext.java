@@ -24,7 +24,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * A handle bound to one named, versioned EzClassify {@code Context}. Every operation routes through
@@ -109,7 +112,6 @@ public final class EzClassifyContext {
   private final ContextCacheOptions cacheOptions;
   private final ResponseCache responseCache;
   private final Duration requestTimeout;
-  private final Object describeLock = new Object();
   private final ContextScheme primaryScheme = new ContextScheme(this, null);
   private final ContextSchemes schemes = new ContextSchemes(this);
   private volatile String resolvedVersion;
@@ -123,6 +125,23 @@ public final class EzClassifyContext {
   /** The composition the answers this binding holds came from, or null before any response. */
   private String composition;
 
+  /**
+   * The generation of the binding's state. Every composition move starts a new one. Apart from the
+   * answer that reports a move, an answer is installed only into the generation its request was
+   * sent in, so a read still in flight across a move never leaves the earlier state held.
+   */
+  private long generation;
+
+  /**
+   * The first reads of connection state still in flight, by key: {@link #DESCRIPTION_KEY} for the
+   * description, otherwise the resource's request path. A concurrent first read joins the one in
+   * flight instead of sending its own.
+   */
+  private final Map<String, CompletableFuture<Reply>> pendingReads = new HashMap<>();
+
+  /** Calls that reached held connection state, served, joined or sent. Tests read it. */
+  private long heldArrivals;
+
   /** The held Context description, or null until it is read or after the composition moves. */
   private CtxDescribeResponseBody description;
 
@@ -131,6 +150,9 @@ public final class EzClassifyContext {
    * the server sent. Each read decodes its own copy, so no caller can change what another holds.
    */
   private final Map<String, String> resources = new HashMap<>();
+
+  /** The pending-read key of the description; a resource path is never empty. */
+  private static final String DESCRIPTION_KEY = "";
 
   EzClassifyContext(
       String baseUrl, String contextId, String version, RestClientCredentials credentials) {
@@ -314,16 +336,15 @@ public final class EzClassifyContext {
 
   /**
    * Validate the context binding against the server and populate {@link #resolvedVersion()}. Reads
-   * the Context description and holds it for {@link #describeContext()}.
+   * the Context description and holds it for {@link #describeContext()}. Once the description is
+   * held, calling it again sends nothing.
    *
    * @throws IllegalArgumentException when a Context id or version is a literal dot segment
    * @throws EzClassifyClientException if the server refuses the binding or cannot be reached
    * @throws MalformedResponseException if the description lacks a member the contract requires
    */
   public void resolve() {
-    synchronized (describeLock) {
-      fetchDescription();
-    }
+    describeContext();
   }
 
   /**
@@ -336,7 +357,8 @@ public final class EzClassifyContext {
    * a response-cache entry: {@link #clearCache()} leaves it in place and it has no lifetime. Every
    * answer names the composition that produced it, and when one names a different composition than
    * the answers already held, the description is dropped along with the cached answers and the held
-   * scheme resources, pinned binding or not. It is read again the next time it is asked for.
+   * scheme resources, pinned binding or not. It is read again the next time it is asked for, and
+   * callers that ask for it at once share that one request.
    *
    * <p>Optional components the Context does not declare ({@code guides}, {@code crosswalks}, and
    * nested {@code layers}) read as empty lists, and an undeclared {@code access} policy as {@code
@@ -347,13 +369,25 @@ public final class EzClassifyContext {
    *     answers a description missing a required member
    */
   public CtxDescribeResponseBody describeContext() {
-    synchronized (describeLock) {
-      CtxDescribeResponseBody held;
-      synchronized (stateLock) {
-        held = description;
-      }
-      return held != null ? held : fetchDescription();
+    SharedRead shared;
+    synchronized (stateLock) {
+      heldArrivals++;
+      if (description != null) return description;
+      shared = shareRead(DESCRIPTION_KEY);
     }
+    return parseDescription(
+        settleRead(
+                DESCRIPTION_KEY,
+                shared,
+                () -> {
+                  Reply reply = exchange("GET", "", null, null, null);
+                  CtxDescribeResponseBody fetched = parseDescription(reply.body());
+                  synchronized (stateLock) {
+                    if (installable(reply)) description = fetched;
+                  }
+                  return reply;
+                })
+            .body());
   }
 
   /**
@@ -384,19 +418,6 @@ public final class EzClassifyContext {
     } catch (JsonParseException e) {
       throw malformed(e);
     }
-  }
-
-  /**
-   * Read the description and hold it, unless the composition moved again while it was in flight: an
-   * answer from a composition the binding no longer records is returned but not held.
-   */
-  private CtxDescribeResponseBody fetchDescription() {
-    Reply reply = exchange("GET", "", null, null, null);
-    CtxDescribeResponseBody fetched = parseDescription(reply.body());
-    synchronized (stateLock) {
-      if (current(reply)) description = fetched;
-    }
-    return fetched;
   }
 
   private static CtxDescribeResponseBody parseDescription(String raw) {
@@ -571,23 +592,102 @@ public final class EzClassifyContext {
    * again.
    *
    * <p>A resource is always read at a concrete version, never at {@code latest}: the binding's own
-   * version when it names one, otherwise the version of the held Context description, which is read
-   * first when the binding holds none. An answer that names a composition the binding no longer
-   * records is returned but not held, so held resources never mix two compositions.
+   * version when it names one, with no description request, otherwise the version of the held
+   * Context description, which is read first when the binding holds none. Concurrent first reads of
+   * one resource share one request. An answer is held only in the generation its request was sent
+   * in, or when it is the one that reports a move, so held resources never mix two compositions.
    */
   private <T> T heldResource(String opWithQuery, Function<String, T> decode) {
     String held;
+    SharedRead shared;
     synchronized (stateLock) {
+      heldArrivals++;
       held = resources.get(opWithQuery);
+      shared = held == null ? shareRead(opWithQuery) : null;
     }
     if (held != null) return decode.apply(held);
-    String concrete = pinned() ? version : describeContext().version();
-    Reply reply = exchange("GET", opWithQuery, null, null, concrete);
-    T value = decode.apply(reply.body());
-    synchronized (stateLock) {
-      if (current(reply)) resources.putIfAbsent(opWithQuery, reply.body());
+    return decode.apply(
+        settleRead(
+                opWithQuery,
+                shared,
+                () -> {
+                  String concrete = pinned() ? version : describeContext().version();
+                  Reply reply = exchange("GET", opWithQuery, null, null, concrete);
+                  decode.apply(reply.body());
+                  synchronized (stateLock) {
+                    if (installable(reply)) resources.putIfAbsent(opWithQuery, reply.body());
+                  }
+                  return reply;
+                })
+            .body());
+  }
+
+  /**
+   * The first read in flight for a piece of connection state, or a new one this caller registers
+   * and must send. Call under the state lock, in the same hold as the check that nothing is held,
+   * so a read cannot settle between the two and be sent twice.
+   */
+  private SharedRead shareRead(String key) {
+    CompletableFuture<Reply> pending = pendingReads.get(key);
+    if (pending != null) return new SharedRead(pending, false);
+    CompletableFuture<Reply> mine = new CompletableFuture<>();
+    pendingReads.put(key, mine);
+    return new SharedRead(mine, true);
+  }
+
+  /** A first read of connection state, and whether this caller is the one that sends it. */
+  private record SharedRead(CompletableFuture<Reply> read, boolean sender) {}
+
+  /**
+   * Send the shared read this caller registered, or wait for the one it joined. The sender decodes
+   * and installs the answer before it settles the read, so a malformed answer fails every caller
+   * and is never held.
+   */
+  private Reply settleRead(String key, SharedRead shared, Supplier<Reply> send) {
+    if (!shared.sender()) return join(shared.read());
+    CompletableFuture<Reply> mine = shared.read();
+    try {
+      Reply reply = send.get();
+      mine.complete(reply);
+      return reply;
+    } catch (RuntimeException | Error failure) {
+      mine.completeExceptionally(failure);
+      throw failure;
+    } finally {
+      synchronized (stateLock) {
+        pendingReads.remove(key, mine);
+      }
     }
-    return value;
+  }
+
+  /**
+   * Wait for a shared read. The sender's requests each carry the request deadline and the sender
+   * settles the read however they end, so this wait is bounded by them.
+   */
+  private static Reply join(CompletableFuture<Reply> pending) {
+    try {
+      return pending.get();
+    } catch (InterruptedException interrupted) {
+      // Stop waiting, but leave the shared read running for the callers still joined to it.
+      Thread.currentThread().interrupt();
+      throw new EzClassifyClientException("waiting for a shared read was interrupted", interrupted);
+    } catch (ExecutionException failure) {
+      Throwable cause = failure.getCause();
+      if (cause instanceof RuntimeException runtime) throw runtime;
+      if (cause instanceof Error error) throw error;
+      throw new IllegalStateException(cause);
+    }
+  }
+
+  /**
+   * How many calls have reached the response cache or held connection state, whether they were
+   * served, joined a request in flight or sent one. A test that starts several callers at once
+   * reads it to know all of them have arrived before it lets the request finish.
+   */
+  long arrivals() {
+    synchronized (stateLock) {
+      return responseCache.arrivals() + heldArrivals;
+    }
   }
 
   /**
@@ -719,12 +819,15 @@ public final class EzClassifyContext {
     return exchange(method, op, jsonBody, cacheKey, null).body();
   }
 
-  /** A success body and the composition its response named, or null when it named none. */
-  private record Reply(String body, String composition) {}
+  /**
+   * A success body and the generation of the binding's state it may be installed into: the one its
+   * request was sent in, or the one it started when its own answer reported a move.
+   */
+  private record Reply(String body, long generation) {}
 
-  /** Whether a reply belongs to the composition the binding records. Call under the state lock. */
-  private boolean current(Reply reply) {
-    return reply.composition() == null || reply.composition().equals(composition);
+  /** Whether a reply may be installed as held state. Call under the state lock. */
+  private boolean installable(Reply reply) {
+    return reply.generation() == generation;
   }
 
   /**
@@ -751,6 +854,10 @@ public final class EzClassifyContext {
           .POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "" : jsonBody));
     }
     credentials.apply(builder, true);
+    long sentIn;
+    synchronized (stateLock) {
+      sentIn = generation;
+    }
     HttpResponse<String> response =
         ClientHttp.send(httpClient, builder.build(), path, requestTimeout);
     // Both headers are read before the body or the status is judged: every response the server sent
@@ -766,7 +873,7 @@ public final class EzClassifyContext {
             .firstValue(RESOLVED_COMPOSITION_HEADER)
             .filter(v -> !v.isEmpty())
             .orElse(null);
-    if (named != null) recordComposition(named, cacheKey);
+    long installInto = named == null ? sentIn : recordComposition(named, cacheKey, sentIn);
     int status = response.statusCode();
     if (status >= 200 && status < 300) {
       ResponseCheck.require(operation(method, op), Json.parse(response.body()));
@@ -776,23 +883,32 @@ public final class EzClassifyContext {
     // resource is an answer about that resource and leaves the cache alone.
     if (response.statusCode() == 401 || ClientHttp.isDenial(response)) responseCache.clear();
     ClientHttp.requireSuccess(response);
-    return new Reply(response.body(), named);
+    return new Reply(response.body(), installInto);
   }
 
   /**
-   * Record the composition a response named. When it differs from the one the binding records,
-   * everything held under the binding came from the other composition, so the cached answers, the
-   * description and the scheme resources are dropped at once. The entry this response is filling is
-   * kept: its answer is the new composition's.
+   * Record the composition a response named and return the generation its answer may be installed
+   * into. Any composition other than the recorded one moves the binding, an earlier one included:
+   * everything held under the binding came from another composition, so the cached answers, the
+   * description and the scheme resources are dropped at once and a new generation starts. The
+   * answer that reported the move is the new composition's, so it installs into the new generation
+   * and the cache entry it is filling is kept. Reads still in flight stay in the generation they
+   * were sent in, and later callers no longer join them.
    */
-  private void recordComposition(String named, String keepKey) {
+  private long recordComposition(String named, String keepKey, long sentIn) {
     synchronized (stateLock) {
-      if (composition != null && !composition.equals(named)) {
-        responseCache.clearExcept(keepKey);
-        description = null;
-        resources.clear();
+      if (composition == null) {
+        composition = named;
+        return sentIn;
       }
+      if (composition.equals(named)) return sentIn;
       composition = named;
+      generation++;
+      responseCache.clearExcept(keepKey);
+      description = null;
+      resources.clear();
+      pendingReads.clear();
+      return generation;
     }
   }
 

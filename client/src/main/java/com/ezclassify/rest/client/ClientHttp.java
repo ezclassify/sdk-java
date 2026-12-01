@@ -266,6 +266,9 @@ final class ClientHttp {
     if (status == BAD_REQUEST && "INVALID_INPUT".equals(code)) {
       return new InvalidInputException(status, message, code, detail);
     }
+    if (status == NOT_FOUND && "guide_not_found".equals(code)) {
+      return new GuideNotFoundException(status, message, code, detail);
+    }
     if (status == PAYLOAD_TOO_LARGE && "WORK_LIMIT".equals(code)) {
       return new WorkLimitException(status, message, code, detail);
     }

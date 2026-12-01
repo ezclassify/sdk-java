@@ -217,6 +217,8 @@ public final class com.ezclassify.rest.client.FactsValidateOptions$Builder {
   public com.ezclassify.rest.client.FactsValidateOptions$Builder parts(java.util.List<java.lang.String>);
   public com.ezclassify.rest.client.FactsValidateOptions$Builder surface(java.lang.String);
 }
+public final class com.ezclassify.rest.client.GuideNotFoundException extends com.ezclassify.rest.client.EzClassifyClientException {
+}
 public final class com.ezclassify.rest.client.InvalidInputException extends com.ezclassify.rest.client.EzClassifyClientException {
 }
 public final class com.ezclassify.rest.client.MalformedResponseException extends com.ezclassify.rest.client.EzClassifyClientException {

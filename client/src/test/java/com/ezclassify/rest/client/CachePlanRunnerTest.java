@@ -107,7 +107,7 @@ class CachePlanRunnerTest {
   void everyPlanIsRunOrDeclaredNotApplicable() {
     long run = plans().stream().filter(CachePlanRunnerTest::runs).count();
     long skipped = plans().size() - run;
-    assertEquals(59, plans().size());
+    assertEquals(67, plans().size());
     assertEquals(8, skipped, "cancellation x3, explicitNullMember x1, profileLoad x4");
     assertEquals(
         Set.of(
@@ -301,7 +301,7 @@ class CachePlanRunnerTest {
     private void concurrent(JsonObject step) throws Exception {
       String caseId = step.get("case").getAsString();
       Set<String> names = strings(step.getAsJsonArray("callers"));
-      long before = cache.arrivals();
+      long before = context.arrivals();
       List<CompletableFuture<Outcome>> started = new ArrayList<>();
       for (String name : names) {
         CompletableFuture<Outcome> call =
@@ -314,13 +314,13 @@ class CachePlanRunnerTest {
         for (CompletableFuture<Outcome> call : started) settle(call);
         return;
       }
-      // Observed, not assumed: the held request has reached the transport and the cache has seen
-      // every caller, so each one has joined the in-flight entry before the step ends.
+      // Observed, not assumed: the held request has reached the transport and the client has seen
+      // every caller, so each one has joined the read in flight before the step ends.
       transport.awaitHeld(caseId);
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(STEP_SECONDS);
-      while (cache.arrivals() - before < names.size()) {
+      while (context.arrivals() - before < names.size()) {
         if (System.nanoTime() > deadline)
-          fail(id + ": only " + (cache.arrivals() - before) + " of " + names.size() + " joined");
+          fail(id + ": only " + (context.arrivals() - before) + " of " + names.size() + " joined");
         Thread.sleep(2);
       }
     }

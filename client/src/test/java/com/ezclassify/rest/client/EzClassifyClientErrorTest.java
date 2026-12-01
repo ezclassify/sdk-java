@@ -93,6 +93,19 @@ class EzClassifyClientErrorTest {
     assertInstanceOf(ServiceUnavailableException.class, refusal(503, "{\"error\":\"busy\"}"));
     assertInstanceOf(
         ServerTimeoutException.class, refusal(504, "{\"error\":\"Request timed out\"}"));
+    assertInstanceOf(
+        GuideNotFoundException.class,
+        refusal(404, "{\"error\":\"Guide not found\",\"code\":\"guide_not_found\"}"));
+  }
+
+  @Test
+  void anUnknownContextOrSchemeIsNotAnUnknownGuide() throws Exception {
+    assertEquals(
+        EzClassifyClientException.class,
+        refusal(404, "{\"error\":\"Context not found\"}").getClass());
+    assertEquals(
+        EzClassifyClientException.class,
+        refusal(404, "{\"error\":\"no scheme\",\"code\":\"scheme_not_found\"}").getClass());
   }
 
   @Test

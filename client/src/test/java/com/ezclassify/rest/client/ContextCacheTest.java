@@ -344,11 +344,13 @@ class ContextCacheTest {
         context.scheme().process("H");
         assertEquals(2, stub.requestCount(), "connect, then one process");
 
-        // Republishing a floating component moves the composition at the same version.
+        // Republishing a floating component moves the composition at the same version. Another
+        // answer reports it, and is held as the new composition's.
         stub.setCompositionHeader("composition-b");
-        context.resolve();
+        context.scheme().process("K");
         context.scheme().process("H");
         context.scheme().process("H");
+        context.scheme().process("K");
         assertEquals(4, stub.requestCount(), "the move clears process; its next answer is held");
       }
     }
@@ -395,10 +397,10 @@ class ContextCacheTest {
         EzClassifyContext context = client.context("cache-test", "latest");
         context.scheme().process("H");
         stub.setResolvedVersionHeader("2.0.0");
-        context.resolve();
+        context.scheme().process("K");
         assertEquals("2.0.0", context.resolvedVersion());
         context.scheme().process("H");
-        assertEquals(3, stub.requestCount(), "connect, process, resolve; process still held");
+        assertEquals(3, stub.requestCount(), "connect, two processes; the first still held");
       }
     }
   }
@@ -424,7 +426,7 @@ class ContextCacheTest {
         assertEquals(2, stub.requestCount());
 
         stub.setCompositionHeader("composition-b");
-        context.resolve();
+        context.scheme().process("K");
         context.scheme().process("H");
         context.scheme().process("H");
         assertEquals(4, stub.requestCount());

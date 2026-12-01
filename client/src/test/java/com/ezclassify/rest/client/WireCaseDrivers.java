@@ -105,6 +105,8 @@ final class WireCaseDrivers {
           Map.entry("ctx-guide-view.by-id", Boundary.PUBLIC),
           Map.entry("ctx-guide-view.ok", Boundary.PUBLIC),
           Map.entry("ctx-guide-view.marked", Boundary.PUBLIC),
+          Map.entry("ctx-guide-view.unknown-guide", Boundary.PUBLIC),
+          Map.entry("ctx-guide-view.blank-guide", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-describe.ok", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-describe.marked", Boundary.PUBLIC),
           Map.entry("ctx-crosswalk-translate.marking", Boundary.PUBLIC),

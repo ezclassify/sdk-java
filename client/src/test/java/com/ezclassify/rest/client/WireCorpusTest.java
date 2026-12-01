@@ -41,9 +41,9 @@ class WireCorpusTest {
   void exactLiteralCoverage() throws Exception {
     var corpus = corpus();
     corpus.requireIds(WireCaseDrivers.DRIVERS.keySet());
-    assertEquals(114, corpus.cases.size());
+    assertEquals(116, corpus.cases.size());
     assertEquals(
-        87,
+        89,
         WireCaseDrivers.DRIVERS.values().stream()
             .filter(v -> v == WireCaseDrivers.Boundary.PUBLIC)
             .count());
@@ -191,6 +191,8 @@ class WireCorpusTest {
         assertEquals(optional(body, "detail"), error.detail(), c.id());
         if (body.has("error"))
           assertEquals(body.get("error").getAsString(), error.getMessage(), c.id());
+        if ("guide_not_found".equals(error.code()))
+          assertInstanceOf(GuideNotFoundException.class, error, c.id());
         if ("WORK_LIMIT".equals(error.code())) {
           var limited = assertInstanceOf(WorkLimitException.class, error, c.id());
           assertEquals(

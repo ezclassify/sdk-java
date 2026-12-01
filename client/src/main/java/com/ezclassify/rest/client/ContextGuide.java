@@ -40,9 +40,10 @@ public final class ContextGuide {
    * Scan free text for guide rule matches, narrowed to one guide.
    *
    * @param text the free text to scan
-   * @param guideId the guide to scan within, or {@code null} for all guides
+   * @param guideId the guide to scan within, sent as given, or {@code null} for all guides
    * @return one result per matching rule, with the matched keywords and spans
    * @throws IllegalArgumentException if a required argument is null
+   * @throws GuideNotFoundException if the Context holds no guide with that id
    */
   public ContextGuideScanResult scan(String text, String guideId) {
     Args.required(text, "text");
@@ -58,14 +59,15 @@ public final class ContextGuide {
   /**
    * Evaluate a guide with the given rule selection.
    *
-   * @param guideId the guide to evaluate
+   * @param guideId the guide to evaluate, sent as given
    * @param ruleIds the ids of the rules to select for the evaluation
    * @return the evaluation result, with the aggregated marking and the rules that were selected and
    *     computed as active
-   * @throws IllegalArgumentException if a required argument is null or empty
+   * @throws IllegalArgumentException if a required argument is null
+   * @throws GuideNotFoundException if the Context holds no guide with that id
    */
   public ContextGuideEvaluationResult evaluate(String guideId, String... ruleIds) {
-    Args.requiredId(guideId, "guideId");
+    Args.required(guideId, "guideId");
     Args.required(ruleIds, "ruleIds");
     JsonObject body = new JsonObject();
     Json.put(body, "guideId", guideId);
@@ -83,8 +85,9 @@ public final class ContextGuide {
    *
    * @param selections the selected rules, each with its guide
    * @return the evaluation result, with the combined marking and contributing rules
-   * @throws IllegalArgumentException if the array or a selection is null, or a selection's guide or
-   *     rule id is null or empty
+   * @throws IllegalArgumentException if the array or a selection is null, a selection's guide id is
+   *     null, or its rule id is null or empty
+   * @throws GuideNotFoundException if the Context holds no guide a selection names
    */
   public ContextGuideEvaluationResult evaluateMany(GuideRuleSelection... selections) {
     Args.required(selections, "selections");
@@ -92,7 +95,7 @@ public final class ContextGuide {
     for (GuideRuleSelection selection : selections) {
       Args.required(selection, "selection");
       JsonObject entry = new JsonObject();
-      Json.put(entry, "guideId", Args.requiredId(selection.guideId(), "guideId"));
+      Json.put(entry, "guideId", Args.required(selection.guideId(), "guideId"));
       Json.put(entry, "ruleId", Args.requiredId(selection.ruleId(), "ruleId"));
       wire.add(entry);
     }
@@ -119,16 +122,18 @@ public final class ContextGuide {
    * within five minutes on an unpinned binding and for as long as the composition holds under a
    * concrete version. Naming the first guide and naming none are two entries.
    *
+   * <p>The id goes out as given. One the Context does not hold, a blank one included, is refused by
+   * the server and never answered by the first guide; that refusal is not cached.
+   *
    * @param guideId the guide to view, or {@code null} for the context's first guide
    * @return the structural view, with the guide's rules grouped by category
-   * @throws IllegalArgumentException if {@code guideId} is empty or blank
+   * @throws GuideNotFoundException if the Context holds no guide with that id
    */
   public ContextGuideViewResult view(String guideId) {
     String op =
         guideId == null
             ? "guide/view"
-            : "guide/view?guideId="
-                + URLEncoder.encode(Args.requiredId(guideId, "guideId"), StandardCharsets.UTF_8);
+            : "guide/view?guideId=" + URLEncoder.encode(guideId, StandardCharsets.UTF_8);
     return ContextJson.project(
         ctx.getResult(op, value -> WireJson.fromTree(value, GuideViewResponse.class)),
         ContextGuideViewResult::new);
