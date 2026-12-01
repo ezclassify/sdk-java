@@ -50,6 +50,7 @@ final class ClientStubServer implements Closeable {
   private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
   private final AtomicInteger requestCount = new AtomicInteger();
   private final AtomicReference<String> resolvedVersionHeader;
+  private final AtomicReference<String> compositionHeader = new AtomicReference<>();
 
   /**
    * Create and start a stub server that returns the given canned JSON responses.
@@ -156,6 +157,14 @@ final class ClientStubServer implements Closeable {
   }
 
   /**
+   * Name a composition in {@code X-EzClassify-Resolved-Composition} on every later response, or
+   * {@code null} to send none.
+   */
+  void setCompositionHeader(String composition) {
+    compositionHeader.set(composition);
+  }
+
+  /**
    * The most recent request captured by the stub, or {@code null} if no request has arrived yet.
    */
   CapturedRequest lastRequest() {
@@ -194,6 +203,10 @@ final class ClientStubServer implements Closeable {
     String resolved = resolvedVersionHeader.get();
     if (resolved != null) {
       exchange.getResponseHeaders().set("X-EzClassify-Resolved-Version", resolved);
+    }
+    String composition = compositionHeader.get();
+    if (composition != null) {
+      exchange.getResponseHeaders().set("X-EzClassify-Resolved-Composition", composition);
     }
     extraHeaders
         .getOrDefault(path, Map.of())

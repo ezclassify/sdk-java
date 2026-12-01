@@ -849,6 +849,7 @@ class ContextRemoteTest {
     assertEquals("Level", v.categories().get(0).label());
     assertEquals(1, v.categories().get(0).items().size());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/view", lastPath);
+    assertEquals("GET", lastMethod);
   }
 
   @Test
@@ -954,6 +955,8 @@ class ContextRemoteTest {
     assertEquals("H", v.marking());
     assertEquals(1, v.uncategorized().size());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/guide/view", lastPath);
+    assertEquals("GET", lastMethod);
+    assertEquals("guideId=g1", lastQuery);
   }
 
   @Test

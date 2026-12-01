@@ -297,7 +297,7 @@ class GenScriptTest {
     // token that would become one of those names must stop generation instead of miscompiling.
     Path moduleDir = Path.of(System.getProperty("user.dir"));
     String source = Files.readString(moduleDir.resolveSibling("vendor/spec/openapi.yaml"));
-    String scanStatus = "        - truncated\n        - resource-limit\n";
+    String scanStatus = "        - complete\n        - resource-limit\n";
     assertTrue(source.contains(scanStatus), "the reviewed ScanStatus values must be present");
     for (String token : List.of("unknown", "by-token", "in-order")) {
       Path openapi = Files.createTempFile("java-reserved-enum-openapi", ".yaml");
@@ -325,7 +325,7 @@ class GenScriptTest {
     // resource-limit and resourceLimit both become RESOURCE_LIMIT, which would not compile.
     Path moduleDir = Path.of(System.getProperty("user.dir"));
     String source = Files.readString(moduleDir.resolveSibling("vendor/spec/openapi.yaml"));
-    String scanStatus = "        - truncated\n        - resource-limit\n";
+    String scanStatus = "        - complete\n        - resource-limit\n";
     assertTrue(source.contains(scanStatus), "the reviewed ScanStatus values must be present");
     Path openapi = Files.createTempFile("java-colliding-enum-openapi", ".yaml");
     Files.writeString(

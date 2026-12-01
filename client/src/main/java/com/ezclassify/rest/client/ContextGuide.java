@@ -9,10 +9,13 @@ import com.ezclassify.rest.contract.GuideScanResult;
 import com.ezclassify.rest.contract.GuideViewResponse;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Guide-domain operations bound to an {@link EzClassifyContext}. Calls route through {@code
- * /v1/ctx/{ctxId}/{version}/guide/*}; bodies carry payload only.
+ * /v1/ctx/{ctxId}/{version}/guide/*}; bodies carry payload only, and the view names its guide in
+ * the query.
  */
 public final class ContextGuide {
 
@@ -112,15 +115,22 @@ public final class ContextGuide {
   /**
    * Build a render-ready structural view of a specific guide.
    *
+   * <p>The view is a cached operation, keyed by the guide it names: a repeat costs no request,
+   * within five minutes on an unpinned binding and for as long as the composition holds under a
+   * concrete version. Naming the first guide and naming none are two entries.
+   *
    * @param guideId the guide to view, or {@code null} for the context's first guide
    * @return the structural view, with the guide's rules grouped by category
+   * @throws IllegalArgumentException if {@code guideId} is empty or blank
    */
   public ContextGuideViewResult view(String guideId) {
-    JsonObject body = new JsonObject();
-    if (guideId != null) Json.put(body, "guideId", guideId);
+    String op =
+        guideId == null
+            ? "guide/view"
+            : "guide/view?guideId="
+                + URLEncoder.encode(Args.requiredId(guideId, "guideId"), StandardCharsets.UTF_8);
     return ContextJson.project(
-        ctx.postResult(
-            "guide/view", body, value -> WireJson.fromTree(value, GuideViewResponse.class)),
+        ctx.getResult(op, value -> WireJson.fromTree(value, GuideViewResponse.class)),
         ContextGuideViewResult::new);
   }
 

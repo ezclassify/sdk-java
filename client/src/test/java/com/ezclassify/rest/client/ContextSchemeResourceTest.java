@@ -29,8 +29,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The scheme resource reads: summary, concepts, categories, formats, scopes and label presets. They
- * answer the bare resource, send only the query the contract declares, and reach the server on
- * every call.
+ * answer the bare resource, send only the query the contract declares, and are held as connection
+ * state after their first trip, at a concrete version, until the composition moves.
  */
 class ContextSchemeResourceTest {
   private static final OpenApiSchemas SPEC = OpenApiSchemas.load();
@@ -141,17 +141,59 @@ class ContextSchemeResourceTest {
     }
   }
 
-  /** The cache holds operations; a resource read goes to the server every time, pinned or not. */
   @ParameterizedTest(name = "{0}")
   @MethodSource("reads")
-  void aReadReachesTheServerOnEveryCallEvenUnderAConcretePin(String name, Read read)
-      throws Exception {
+  void aReadIsHeldAfterItsFirstTripAndThroughAClear(String name, Read read) throws Exception {
     try (ClientStubServer stub = stub()) {
-      ContextScheme scheme = scheme(stub);
-      read.call().apply(scheme);
-      read.call().apply(scheme);
-      read.call().apply(scheme);
+      EzClassifyContext context = context(stub);
+      read.call().apply(context.scheme());
+      read.call().apply(context.scheme());
+      context.clearCache();
+      read.call().apply(context.scheme());
+      assertEquals(1, stub.requestCount(), name);
+    }
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("reads")
+  void eachSchemeViewHoldsItsOwnRead(String name, Read read) throws Exception {
+    try (ClientStubServer stub = stub()) {
+      EzClassifyContext context = context(stub);
+      read.call().apply(context.scheme());
+      read.call().apply(context.schemes().get("src/a"));
+      read.call().apply(context.schemes().get("src/a"));
+      assertEquals(2, stub.requestCount(), name);
+    }
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("reads")
+  void aMovedCompositionDropsAHeldRead(String name, Read read) throws Exception {
+    try (ClientStubServer stub = stub()) {
+      stub.setCompositionHeader("composition-a");
+      EzClassifyContext context = context(stub);
+      read.call().apply(context.scheme());
+      stub.setCompositionHeader("composition-b");
+      context.resolve();
+      read.call().apply(context.scheme());
+      read.call().apply(context.scheme());
       assertEquals(3, stub.requestCount(), name);
+    }
+  }
+
+  /** Under latest the read goes to the concrete version the held description names. */
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("reads")
+  void anUnpinnedBindingReadsAtTheDescribedVersion(String name, Read read) throws Exception {
+    String latest = "/v1/ctx/district/latest";
+    Map<String, String> routes = new java.util.HashMap<>();
+    routes.put(latest, ClientStubServer.description(PREFIX));
+    for (Read each : READS) routes.put(PREFIX + "/" + each.route(), each.answer());
+    try (ClientStubServer stub = new ClientStubServer(routes, "1.0.0")) {
+      EzClassifyContext context = new EzClassifyContext(stub.url(), "district", "latest", null);
+      assertNotNull(read.call().apply(context.scheme()));
+      assertEquals(2, stub.requestCount(), name + ": the description, then the read");
+      assertEquals(PREFIX + "/" + read.route(), stub.lastRequest().path(), name);
     }
   }
 

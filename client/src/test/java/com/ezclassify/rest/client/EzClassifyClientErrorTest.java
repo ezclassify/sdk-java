@@ -2,9 +2,12 @@ package com.ezclassify.rest.client;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.ezclassify.rest.contract.RecognitionLimit;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +45,63 @@ class EzClassifyClientErrorTest {
               EzClassifyClientException.class, () -> client.listContextVersions("missing"));
       assertEquals(404, error.statusCode());
     }
+  }
+
+  /** Answer {@code /v1/ctx} with one error status and body, and return what the client raised. */
+  private static EzClassifyClientException refusal(int status, String body) throws Exception {
+    try (ClientStubServer stub = new ClientStubServer(Map.of("/v1/ctx", body));
+        EzClassifyClient client = stub.newClient()) {
+      stub.setStatus("/v1/ctx", status);
+      return assertThrows(EzClassifyClientException.class, client::listContexts);
+    }
+  }
+
+  @Test
+  void aWorkLimitRefusalNamesTheLimitItReached() throws Exception {
+    var error =
+        refusal(
+            413,
+            "{\"error\":\"too much\",\"code\":\"WORK_LIMIT\",\"detail\":\"workLimit: sweep\"}");
+    WorkLimitException limited = assertInstanceOf(WorkLimitException.class, error);
+    assertEquals(413, limited.statusCode());
+    assertEquals(RecognitionLimit.SWEEP, limited.limit());
+    assertEquals("workLimit: sweep", limited.detail());
+  }
+
+  @Test
+  void aWorkLimitWithoutADetailOrWithANewLimitStillDecodes() throws Exception {
+    assertNull(
+        ((WorkLimitException) refusal(413, "{\"error\":\"too much\",\"code\":\"WORK_LIMIT\"}"))
+            .limit());
+    RecognitionLimit future =
+        ((WorkLimitException)
+                refusal(
+                    413,
+                    "{\"error\":\"x\",\"code\":\"WORK_LIMIT\",\"detail\":\"workLimit: depth\"}"))
+            .limit();
+    assertEquals(RecognitionLimit.Value.UNKNOWN, future.value());
+    assertEquals("depth", future.toWire());
+  }
+
+  @Test
+  void eachNamedRefusalArrivesAsItsOwnType() throws Exception {
+    assertInstanceOf(
+        BodyLimitException.class, refusal(413, "{\"error\":\"too big\",\"code\":\"BODY_LIMIT\"}"));
+    assertInstanceOf(
+        InvalidInputException.class,
+        refusal(400, "{\"error\":\"bad\",\"code\":\"INVALID_INPUT\",\"detail\":\"query: x\"}"));
+    assertInstanceOf(ServiceUnavailableException.class, refusal(503, "{\"error\":\"busy\"}"));
+    assertInstanceOf(
+        ServerTimeoutException.class, refusal(504, "{\"error\":\"Request timed out\"}"));
+  }
+
+  @Test
+  void aStatusWithoutTheCodeThatNamesItStaysTheBaseType() throws Exception {
+    assertEquals(
+        EzClassifyClientException.class, refusal(413, "{\"error\":\"too big\"}").getClass());
+    assertEquals(
+        EzClassifyClientException.class,
+        refusal(400, "{\"error\":\"bad\",\"code\":\"route_not_found\"}").getClass());
   }
 
   @Test

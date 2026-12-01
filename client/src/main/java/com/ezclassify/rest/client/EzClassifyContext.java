@@ -19,7 +19,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -50,6 +52,12 @@ public final class EzClassifyContext {
   /** Response header carrying the concrete version the server resolved a ctx request to. */
   static final String RESOLVED_VERSION_HEADER = "X-EzClassify-Resolved-Version";
 
+  /**
+   * Response header naming the composition that answered: every component the Context resolves to,
+   * at its resolved version and content. Opaque; the client compares it for equality only.
+   */
+  static final String RESOLVED_COMPOSITION_HEADER = "X-EzClassify-Resolved-Composition";
+
   /** Ceiling on establishing the TCP and TLS connection, separate from the per-request ceiling. */
   static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
 
@@ -72,6 +80,15 @@ public final class EzClassifyContext {
           "scheme/suggest",
           "scheme/suggest-for-categories",
           "scheme/scan");
+
+  /** The cached GET operations, by route; their queries take part in the key. */
+  private static final Set<String> CACHED_GET_OPERATIONS =
+      Set.of(
+          "scheme/describe-concept",
+          "scheme/view",
+          "guide/view",
+          "access/rules",
+          "crosswalk/describe");
 
   /**
    * Whether an operation's result may be an empty JSON object. Almost every operation answers with
@@ -96,7 +113,24 @@ public final class EzClassifyContext {
   private final ContextScheme primaryScheme = new ContextScheme(this, null);
   private final ContextSchemes schemes = new ContextSchemes(this);
   private volatile String resolvedVersion;
-  private volatile CtxDescribeResponseBody description;
+
+  /**
+   * Guards the connection state below. The state belongs to one composition, and a response naming
+   * another drops all of it at once, so it is read and written as a unit.
+   */
+  private final Object stateLock = new Object();
+
+  /** The composition the answers this binding holds came from, or null before any response. */
+  private String composition;
+
+  /** The held Context description, or null until it is read or after the composition moves. */
+  private CtxDescribeResponseBody description;
+
+  /**
+   * The held scheme resource answers, by request path (route plus scheme selector), as the raw body
+   * the server sent. Each read decodes its own copy, so no caller can change what another holds.
+   */
+  private final Map<String, String> resources = new HashMap<>();
 
   EzClassifyContext(
       String baseUrl, String contextId, String version, RestClientCredentials credentials) {
@@ -203,7 +237,9 @@ public final class EzClassifyContext {
    * The concrete version the rest-api last resolved this context to, read from the {@value
    * #RESOLVED_VERSION_HEADER} response header. Populated by {@link #resolve()} (which {@link
    * EzClassifyClient#connect} runs) and refreshed when a subsequent server response supplies the
-   * header. Cached operations do not contact the server. {@code null} until a response supplies it.
+   * header. Answers served from the cache or from held state do not contact the server. It is
+   * information only: what the client holds follows the composition, not this version. {@code null}
+   * until a response supplies it.
    *
    * @return the concrete version the server last resolved this context to, or {@code null} while no
    *     response has supplied the header
@@ -212,7 +248,11 @@ public final class EzClassifyContext {
     return resolvedVersion;
   }
 
-  /** Discard operation answers while keeping this Context binding and connection pool. */
+  /**
+   * Discard every cached operation answer. Connection state stays: the held Context description and
+   * the held scheme resources are not operation answers, and the next read of them still costs no
+   * request.
+   */
   public void clearCache() {
     responseCache.clear();
   }
@@ -282,7 +322,7 @@ public final class EzClassifyContext {
    */
   public void resolve() {
     synchronized (describeLock) {
-      description = parseDescription(sendCtx("GET", "", null));
+      fetchDescription();
     }
   }
 
@@ -293,10 +333,10 @@ public final class EzClassifyContext {
    * decision to show later which artifacts produced it.
    *
    * <p>The description is connection state, read once when the handle connects and held. It is not
-   * a response-cache entry: {@link #clearCache()} leaves it in place and it has no lifetime. Under
-   * a concrete version the composition cannot change, so the held description stays correct. Under
-   * {@code latest} it is read again the first time it is asked for after a response reports a
-   * different {@linkplain #resolvedVersion() resolved version}.
+   * a response-cache entry: {@link #clearCache()} leaves it in place and it has no lifetime. Every
+   * answer names the composition that produced it, and when one names a different composition than
+   * the answers already held, the description is dropped along with the cached answers and the held
+   * scheme resources, pinned binding or not. It is read again the next time it is asked for.
    *
    * <p>Optional components the Context does not declare ({@code guides}, {@code crosswalks}, and
    * nested {@code layers}) read as empty lists, and an undeclared {@code access} policy as {@code
@@ -308,12 +348,11 @@ public final class EzClassifyContext {
    */
   public CtxDescribeResponseBody describeContext() {
     synchronized (describeLock) {
-      CtxDescribeResponseBody held = description;
-      // The version check is what drops a description when an unpinned binding moves: the move
-      // changes resolvedVersion, so the held copy no longer names it.
-      String current = resolvedVersion;
-      if (held != null && (current == null || held.version().equals(current))) return held;
-      return fetchDescription();
+      CtxDescribeResponseBody held;
+      synchronized (stateLock) {
+        held = description;
+      }
+      return held != null ? held : fetchDescription();
     }
   }
 
@@ -330,20 +369,7 @@ public final class EzClassifyContext {
    *     answers an inventory missing a required member
    */
   public List<ContextCrosswalkDescriptor> describeCrosswalks() {
-    if (cacheOptions.disableCache()) {
-      return parseCrosswalks(sendCtx("GET", "crosswalk/describe", null));
-    }
-    String key = cacheKey("GET", "crosswalk/describe", null);
-    String response =
-        responseCache.get(
-            key,
-            ttlNanos("crosswalk/describe"),
-            () -> {
-              String raw = sendCtx("GET", "crosswalk/describe", null, key);
-              parseCrosswalks(raw);
-              return raw;
-            });
-    return parseCrosswalks(response);
+    return parseCrosswalks(cachedGet("crosswalk/describe", EzClassifyContext::parseCrosswalks));
   }
 
   private static List<ContextCrosswalkDescriptor> parseCrosswalks(String raw) {
@@ -360,9 +386,16 @@ public final class EzClassifyContext {
     }
   }
 
+  /**
+   * Read the description and hold it, unless the composition moved again while it was in flight: an
+   * answer from a composition the binding no longer records is returned but not held.
+   */
   private CtxDescribeResponseBody fetchDescription() {
-    CtxDescribeResponseBody fetched = parseDescription(sendCtx("GET", "", null));
-    description = fetched;
+    Reply reply = exchange("GET", "", null, null, null);
+    CtxDescribeResponseBody fetched = parseDescription(reply.body());
+    synchronized (stateLock) {
+      if (current(reply)) description = fetched;
+    }
     return fetched;
   }
 
@@ -427,20 +460,29 @@ public final class EzClassifyContext {
 
   <T> ContextOperationResult<T> getResult(
       String opWithQuery, Function<JsonElement, T> resultParser) {
-    if (cacheOptions.disableCache() || !"scheme/describe-concept".equals(route(opWithQuery))) {
-      return parseResult(getJson(opWithQuery), resultParser, EmptyResult.REFUSED);
+    Function<String, ContextOperationResult<T>> parse =
+        raw -> parseResult(Json.parseObject(raw), resultParser, EmptyResult.REFUSED);
+    return parse.apply(cachedGet(opWithQuery, parse));
+  }
+
+  /**
+   * Send a cached GET operation through the response cache and return its raw body. The body is
+   * decoded inside the cached call, so a malformed answer fails it and is never filed.
+   */
+  private String cachedGet(String opWithQuery, Function<String, ?> check) {
+    if (!CACHED_GET_OPERATIONS.contains(route(opWithQuery))) {
+      throw new IllegalStateException("not a cached GET operation: " + route(opWithQuery));
     }
+    if (cacheOptions.disableCache()) return sendCtx("GET", opWithQuery, null);
     String key = cacheKey("GET", opWithQuery, null);
-    String response =
-        responseCache.get(
-            key,
-            ttlNanos("scheme/describe-concept"),
-            () -> {
-              String raw = sendCtx("GET", opWithQuery, null, key);
-              parseResult(Json.parseObject(raw), resultParser, EmptyResult.REFUSED);
-              return raw;
-            });
-    return parseResult(Json.parseObject(response), resultParser, EmptyResult.REFUSED);
+    return responseCache.get(
+        key,
+        ttlNanos(opWithQuery),
+        () -> {
+          String raw = sendCtx("GET", opWithQuery, null, key);
+          check.apply(raw);
+          return raw;
+        });
   }
 
   private static <T> ContextOperationResult<T> parseResult(
@@ -474,20 +516,7 @@ public final class EzClassifyContext {
 
   /** Read {@code access/rules}, the one cache entry every read of the policy shares. */
   AccessPolicy accessPolicy() {
-    if (cacheOptions.disableCache()) {
-      return parseAccessPolicy(sendCtx("GET", "access/rules", null));
-    }
-    String key = cacheKey("GET", "access/rules", null);
-    String response =
-        responseCache.get(
-            key,
-            ttlNanos("access/rules"),
-            () -> {
-              String raw = sendCtx("GET", "access/rules", null, key);
-              parseAccessPolicy(raw);
-              return raw;
-            });
-    return parseAccessPolicy(response);
+    return parseAccessPolicy(cachedGet("access/rules", EzClassifyContext::parseAccessPolicy));
   }
 
   private static AccessPolicy parseAccessPolicy(String raw) {
@@ -520,17 +549,45 @@ public final class EzClassifyContext {
   }
 
   /**
-   * Read a bare scheme resource that answers a JSON object, with no result envelope. These reads
-   * reach the server on every call: the cross-SDK cache contract files only operations, and a
-   * resource read is not one.
+   * Read a bare scheme resource that answers a JSON object, with no result envelope. The answer is
+   * held as connection state: see {@link #heldResource(String, Function)}.
    */
   <T> T getResource(String opWithQuery, Class<T> type) {
-    JsonObject body = getJson(opWithQuery);
-    try {
-      return WireJson.fromTree(body, type);
-    } catch (JsonParseException e) {
-      throw malformed(e);
+    return heldResource(
+        opWithQuery,
+        raw -> {
+          try {
+            return WireJson.fromTree(Json.parseObject(raw), type);
+          } catch (JsonParseException e) {
+            throw malformed(e);
+          }
+        });
+  }
+
+  /**
+   * Read a scheme resource once and hold it. The first read reaches the server; later reads, a read
+   * after {@link #clearCache()} and a read any time later are answered from the held body, which
+   * has no lifetime. A move to another composition drops it, and the next read goes to the server
+   * again.
+   *
+   * <p>A resource is always read at a concrete version, never at {@code latest}: the binding's own
+   * version when it names one, otherwise the version of the held Context description, which is read
+   * first when the binding holds none. An answer that names a composition the binding no longer
+   * records is returned but not held, so held resources never mix two compositions.
+   */
+  private <T> T heldResource(String opWithQuery, Function<String, T> decode) {
+    String held;
+    synchronized (stateLock) {
+      held = resources.get(opWithQuery);
     }
+    if (held != null) return decode.apply(held);
+    String concrete = pinned() ? version : describeContext().version();
+    Reply reply = exchange("GET", opWithQuery, null, null, concrete);
+    T value = decode.apply(reply.body());
+    synchronized (stateLock) {
+      if (current(reply)) resources.putIfAbsent(opWithQuery, reply.body());
+    }
+    return value;
   }
 
   /**
@@ -546,14 +603,17 @@ public final class EzClassifyContext {
     }
   }
 
-  /** Read a bare scheme resource that answers a JSON array, as an immutable typed list. */
+  /** Read a bare scheme resource that answers a JSON array, held like {@link #getResource}. */
   <T> List<T> getResourceList(String opWithQuery, Class<T> elementType) {
-    JsonArray body = getArray(opWithQuery);
-    try {
-      return WireJson.listFromTree(body, elementType);
-    } catch (JsonParseException e) {
-      throw malformed(e);
-    }
+    return heldResource(
+        opWithQuery,
+        raw -> {
+          try {
+            return WireJson.listFromTree(Json.parseArray(raw), elementType);
+          } catch (JsonParseException e) {
+            throw malformed(e);
+          }
+        });
   }
 
   private boolean cacheablePost(String op) {
@@ -628,9 +688,12 @@ public final class EzClassifyContext {
    * exception: without a version segment that URL lists the Context's versions instead, so the
    * description is asked for at {@code latest}, which the server answers the same way.
    */
-  private String opPath(String op) {
+  private String opPath(String op, String concreteVersion) {
     String base = "/v1/ctx/" + segment(contextId);
-    String selector = version == null && op.isEmpty() ? "latest" : version;
+    String selector =
+        concreteVersion != null
+            ? concreteVersion
+            : version == null && op.isEmpty() ? "latest" : version;
     if (selector != null) base += "/" + segment(selector);
     return op.isEmpty() ? base : base + "/" + op;
   }
@@ -652,13 +715,30 @@ public final class EzClassifyContext {
     return sendCtx(method, op, jsonBody, null);
   }
 
+  private String sendCtx(String method, String op, String jsonBody, String cacheKey) {
+    return exchange(method, op, jsonBody, cacheKey, null).body();
+  }
+
+  /** A success body and the composition its response named, or null when it named none. */
+  private record Reply(String body, String composition) {}
+
+  /** Whether a reply belongs to the composition the binding records. Call under the state lock. */
+  private boolean current(Reply reply) {
+    return reply.composition() == null || reply.composition().equals(composition);
+  }
+
   /**
    * Send one Context request and return its success body. The body is held to the operation's
    * contract shape here, before any reader or the response cache sees it, so a success that lacks a
    * required member fails the call and is never kept.
+   *
+   * @param cacheKey the response-cache entry this request fills, kept when its own answer is the
+   *     one that reports a new composition, or {@code null}
+   * @param concreteVersion the version segment to send in place of the binding's, or {@code null}
    */
-  private String sendCtx(String method, String op, String jsonBody, String cacheKey) {
-    String path = opPath(op);
+  private Reply exchange(
+      String method, String op, String jsonBody, String cacheKey, String concreteVersion) {
+    String path = opPath(op, concreteVersion);
     HttpRequest.Builder builder =
         HttpRequest.newBuilder()
             .uri(URI.create(baseUrl + path))
@@ -673,32 +753,47 @@ public final class EzClassifyContext {
     credentials.apply(builder, true);
     HttpResponse<String> response =
         ClientHttp.send(httpClient, builder.build(), path, requestTimeout);
-    // A success the contract does not allow is refused before its headers move this handle.
-    int status = response.statusCode();
-    if (status >= 200 && status < 300) {
-      ResponseCheck.require(operation(method, op), Json.parse(response.body()));
-    }
-    // Capture the resolved version before the status check so error
-    // responses that still carry the header keep this handle up to date.
+    // Both headers are read before the body or the status is judged: every response the server sent
+    // after resolving the Context names the composition, an error or a malformed success included.
     response
         .headers()
         .firstValue(RESOLVED_VERSION_HEADER)
         .filter(v -> !v.isEmpty())
-        .ifPresent(
-            value -> {
-              synchronized (this) {
-                if (resolvedVersion != null && !resolvedVersion.equals(value)) {
-                  responseCache.clearExcept(cacheKey);
-                }
-                resolvedVersion = value;
-              }
-            });
+        .ifPresent(value -> resolvedVersion = value);
+    String named =
+        response
+            .headers()
+            .firstValue(RESOLVED_COMPOSITION_HEADER)
+            .filter(v -> !v.isEmpty())
+            .orElse(null);
+    if (named != null) recordComposition(named, cacheKey);
+    int status = response.statusCode();
+    if (status >= 200 && status < 300) {
+      ResponseCheck.require(operation(method, op), Json.parse(response.body()));
+    }
     // A held answer must not outlive the server refusing this caller. The denial 404 is the
     // runtime's refusal of a caller it will not name a route to; a 404 that names a missing
     // resource is an answer about that resource and leaves the cache alone.
     if (response.statusCode() == 401 || ClientHttp.isDenial(response)) responseCache.clear();
     ClientHttp.requireSuccess(response);
-    return response.body();
+    return new Reply(response.body(), named);
+  }
+
+  /**
+   * Record the composition a response named. When it differs from the one the binding records,
+   * everything held under the binding came from the other composition, so the cached answers, the
+   * description and the scheme resources are dropped at once. The entry this response is filling is
+   * kept: its answer is the new composition's.
+   */
+  private void recordComposition(String named, String keepKey) {
+    synchronized (stateLock) {
+      if (composition != null && !composition.equals(named)) {
+        responseCache.clearExcept(keepKey);
+        description = null;
+        resources.clear();
+      }
+      composition = named;
+    }
   }
 
   /**

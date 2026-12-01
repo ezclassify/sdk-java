@@ -30,12 +30,14 @@ import java.util.regex.Pattern;
  *
  * <p>It answers each request with the recorded response of the corpus case the request matches and
  * counts requests per case. Matching takes the method, the path and the canonical body as recorded,
- * with the allowances CACHE-SEMANTICS.md gives: the {@code {version}} segment may carry the
- * binding's version, the version the case was recorded at, or a resolved version a plan scripted,
- * and query parameters match as a set. A binding that names no version sends none: its operations
- * carry no {@code {version}} segment at all, and only the Context description is asked for at
- * {@code latest}. It can hold a case's requests in flight until released, and can script the three
- * responses a recording cannot provide, each derived from recorded bytes.
+ * with the allowances CACHE-SEMANTICS.md gives, and query parameters match as a set. The {@code
+ * {version}} segment of an operation or of the Context description may carry the binding's version
+ * or the resolved version. A scheme resource read matches only at the resolved version: the one the
+ * recordings name, or the one a scripted composition move names. A binding that names no version
+ * sends no segment on its operations, and one that carries any matches nothing; it reads the
+ * description at {@code latest} and its resources at the resolved version. It can hold a case's
+ * requests in flight until released, and can script the three responses a recording cannot provide,
+ * each derived from recorded bytes.
  */
 final class CacheReplayTransport implements AutoCloseable {
   /** What the transport sends back for one request. */
@@ -43,15 +45,17 @@ final class CacheReplayTransport implements AutoCloseable {
 
   private static final Pattern CTX_PATH = Pattern.compile("^(/v1/ctx/[^/?]+)/([^/?]+)(.*)$");
   private static final Pattern DESCRIBE_PATH = Pattern.compile("^/v1/ctx/[^/?]+/[^/?]+$");
-  private static final Pattern DESCRIBE_LATEST_PATH = Pattern.compile("^/v1/ctx/[^/?]+/latest$");
   private static final Pattern UNVERSIONED_CTX_PATH = Pattern.compile("^(/v1/ctx/[^/?]+)/(.*)$");
   private static final String RESOLVED_HEADER = "x-ezclassify-resolved-version";
+  private static final String COMPOSITION_HEADER = "x-ezclassify-resolved-composition";
   private static final long WAIT_MILLIS = 10_000;
 
-  /**
-   * A scripted answer; a denial replays another case's response, which names no version to move.
-   */
-  private record Scripted(Function<WireCorpus.Case, Response> response, boolean movesVersion) {}
+  /** How a request is matched: the treatment CACHE-SEMANTICS.md gives its route. */
+  private enum Kind {
+    DESCRIPTION,
+    RESOURCE,
+    OPERATION
+  }
 
   private static final class Held {
     boolean released;
@@ -65,12 +69,13 @@ final class CacheReplayTransport implements AutoCloseable {
   private final Map<String, Integer> counts = new HashMap<>();
   private final Set<String> gated = new HashSet<>();
   private final Map<String, List<Held>> held = new HashMap<>();
-  private final Map<String, Deque<Scripted>> scripted = new HashMap<>();
+  private final Map<String, Deque<Function<WireCorpus.Case, Response>>> scripted = new HashMap<>();
   private final List<String> unmatched = new ArrayList<>();
-  private final Set<String> versionSegments = new HashSet<>();
+  private final Set<String> resourceRoutes;
   private final String denialCase;
-  private final boolean versionless;
-  private String resolvedVersion;
+  private final String bindingVersion;
+  private String movedVersion;
+  private String movedComposition;
   private boolean closed;
 
   /**
@@ -80,14 +85,15 @@ final class CacheReplayTransport implements AutoCloseable {
    * @param denialCase corpus case whose response a scripted denial replays
    * @param bindingVersion the version segment the client under test puts in its paths, or {@code
    *     null} when it names none
+   * @param resourceRoutes the routes, relative to the binding, of the scheme resource reads
    */
-  CacheReplayTransport(WireCorpus corpus, String denialCase, String bindingVersion)
+  CacheReplayTransport(
+      WireCorpus corpus, String denialCase, String bindingVersion, Set<String> resourceRoutes)
       throws IOException {
     this.byId = corpus.cases;
     this.denialCase = denialCase;
-    this.versionless = bindingVersion == null;
-    // A versionless client still reads the Context description at latest.
-    versionSegments.add(versionless ? "latest" : bindingVersion);
+    this.bindingVersion = bindingVersion;
+    this.resourceRoutes = Set.copyOf(resourceRoutes);
     for (WireCorpus.Case recorded : corpus.cases.values()) {
       var key = key(recorded.method(), recorded.target(), recorded.body(), recorded.hasBody());
       // Cases that differ only in the credential they were recorded with share one request.
@@ -120,6 +126,13 @@ final class CacheReplayTransport implements AutoCloseable {
   int count(String caseId) {
     synchronized (lock) {
       return counts.getOrDefault(caseId, 0);
+    }
+  }
+
+  /** Every request counted so far, by case. */
+  Map<String, Integer> counts() {
+    synchronized (lock) {
+      return Map.copyOf(counts);
     }
   }
 
@@ -166,7 +179,6 @@ final class CacheReplayTransport implements AutoCloseable {
   void scriptMalformedSuccess(String caseId, List<String> removeMembers) {
     script(
         caseId,
-        true,
         recorded -> {
           JsonElement body = JsonParser.parseString(recorded.responseBody().toString());
           for (String pointer : removeMembers) remove(body, pointer);
@@ -178,7 +190,6 @@ final class CacheReplayTransport implements AutoCloseable {
   void scriptDenial(String caseId) {
     script(
         caseId,
-        false,
         recorded -> {
           WireCorpus.Case denial = byId.get(denialCase);
           return new Response(denial.status(), headers(denial), denial.responseBody().toString());
@@ -186,23 +197,22 @@ final class CacheReplayTransport implements AutoCloseable {
   }
 
   /**
-   * Make every later response name the version wherever the recorded bytes name the resolved
-   * Context version: the resolved-version header, the resolution's {@code resolvedVersion}, and the
-   * version of a Context description.
+   * Move the composition: every later response that carries the resolved-version header names
+   * {@code composition} in the resolved-composition header instead of the recorded value. With a
+   * version, those responses also name it wherever the recorded bytes name the resolved Context
+   * version: the resolved-version header, the resolution's {@code resolvedVersion}, and the version
+   * of a Context description. Without one, the composition moves at the same version.
    */
-  void scriptResolvedVersion(String version) {
+  void scriptResolvedComposition(String composition, String version) {
     synchronized (lock) {
-      resolvedVersion = version;
-      versionSegments.add(version);
+      movedComposition = composition;
+      if (version != null) movedVersion = version;
     }
   }
 
-  private void script(
-      String caseId, boolean movesVersion, Function<WireCorpus.Case, Response> response) {
+  private void script(String caseId, Function<WireCorpus.Case, Response> response) {
     synchronized (lock) {
-      scripted
-          .computeIfAbsent(caseId, id -> new ArrayDeque<>())
-          .add(new Scripted(response, movesVersion));
+      scripted.computeIfAbsent(caseId, id -> new ArrayDeque<>()).add(response);
     }
   }
 
@@ -226,12 +236,7 @@ final class CacheReplayTransport implements AutoCloseable {
       JsonElement body =
           hasBody ? JsonParser.parseString(new String(content, StandardCharsets.UTF_8)) : null;
       WireCorpus.Case recorded =
-          match(
-              exchange.getRequestMethod(),
-              raw,
-              body,
-              hasBody,
-              credentialClass(exchange.getRequestHeaders()));
+          match(exchange.getRequestMethod(), raw, body, hasBody, exchange.getRequestHeaders());
       if (recorded == null) {
         synchronized (lock) {
           unmatched.add(exchange.getRequestMethod() + " " + raw + " " + body);
@@ -255,25 +260,87 @@ final class CacheReplayTransport implements AutoCloseable {
     return bearer ? "invalid-bearer" : carrier ? "context-token" : "none";
   }
 
+  /**
+   * The case a request matches, counted, or null. The path is read two ways, because a segment
+   * after the Context id may be a version or the first segment of a route: as carrying a version
+   * segment, and, for a binding that names no version, as carrying none. Each reading is held to
+   * the version rules for the kind of request it names.
+   */
   private WireCorpus.Case match(
-      String method, String rawTarget, JsonElement body, boolean hasBody, String credential) {
-    WireCorpus.Case recorded = null;
-    for (WireCorpus.Case candidate :
-        byRequest.getOrDefault(requestKey(method, rawTarget, body, hasBody), List.of())) {
-      if (candidate.credential().equals(credential)) recorded = candidate;
-    }
-    if (recorded == null) return null;
+      String method, String rawTarget, JsonElement body, boolean hasBody, Headers headers) {
     synchronized (lock) {
-      counts.merge(recorded.id(), 1, Integer::sum);
-      String segment = requestVersionSegment(rawTarget);
-      if (segment != null
-          && !versionSegments.contains(segment)
-          && !segment.equals(versionSegment(recorded.target()))) {
-        counts.merge(recorded.id(), -1, Integer::sum);
-        return null;
+      Matcher versioned = CTX_PATH.matcher(rawTarget);
+      if (versioned.matches()) {
+        String masked = versioned.group(1) + "/{version}" + versioned.group(3);
+        WireCorpus.Case recorded = find(method, masked, body, hasBody, headers);
+        if (recorded != null && allowsSegment(recorded, versioned.group(2)))
+          return counted(recorded);
       }
+      Matcher bare = UNVERSIONED_CTX_PATH.matcher(rawTarget);
+      if (bindingVersion == null && bare.matches()) {
+        String masked = bare.group(1) + "/{version}/" + bare.group(2);
+        WireCorpus.Case recorded = find(method, masked, body, hasBody, headers);
+        if (recorded != null && kind(recorded) == Kind.OPERATION) return counted(recorded);
+      }
+      if (!rawTarget.startsWith("/v1/ctx/")) {
+        WireCorpus.Case recorded = find(method, rawTarget, body, hasBody, headers);
+        if (recorded != null) return counted(recorded);
+      }
+      return null;
     }
+  }
+
+  /**
+   * The case recorded for this request under the request's credential class. A case recorded with
+   * request headers of its own, such as a conditional read's {@code If-None-Match}, matches only a
+   * request that carries them.
+   */
+  private WireCorpus.Case find(
+      String method, String target, JsonElement body, boolean hasBody, Headers headers) {
+    String credential = credentialClass(headers);
+    WireCorpus.Case found = null;
+    for (WireCorpus.Case candidate :
+        byRequest.getOrDefault(WireCorpus.key(method, target, body, hasBody), List.of())) {
+      if (candidate.credential().equals(credential) && carries(headers, candidate))
+        found = candidate;
+    }
+    return found;
+  }
+
+  private static boolean carries(Headers headers, WireCorpus.Case candidate) {
+    for (var header : candidate.requestHeaders().entrySet()) {
+      if (!header.getValue().getAsString().equals(headers.getFirst(header.getKey()))) return false;
+    }
+    return true;
+  }
+
+  private WireCorpus.Case counted(WireCorpus.Case recorded) {
+    counts.merge(recorded.id(), 1, Integer::sum);
     return recorded;
+  }
+
+  /** Whether a request for the case may carry this version segment. Call under the lock. */
+  private boolean allowsSegment(WireCorpus.Case recorded, String segment) {
+    String resolved = movedVersion != null ? movedVersion : versionSegment(recorded.target());
+    return switch (kind(recorded)) {
+      case RESOURCE -> segment.equals(resolved);
+      case DESCRIPTION ->
+          bindingVersion == null
+              ? segment.equals("latest")
+              : segment.equals(bindingVersion) || segment.equals(resolved);
+      case OPERATION ->
+          bindingVersion != null && (segment.equals(bindingVersion) || segment.equals(resolved));
+    };
+  }
+
+  private Kind kind(WireCorpus.Case recorded) {
+    Matcher matcher = CTX_PATH.matcher(recorded.target());
+    if (!matcher.matches()) return Kind.OPERATION;
+    String rest = matcher.group(3);
+    int query = rest.indexOf('?');
+    String route = (query < 0 ? rest : rest.substring(0, query)).replaceFirst("^/", "");
+    if (route.isEmpty()) return Kind.DESCRIPTION;
+    return resourceRoutes.contains(route) ? Kind.RESOURCE : Kind.OPERATION;
   }
 
   private void holdIfGated(String caseId) throws InterruptedException {
@@ -292,29 +359,39 @@ final class CacheReplayTransport implements AutoCloseable {
   }
 
   private Response answer(WireCorpus.Case recorded) {
-    Scripted next = null;
+    Function<WireCorpus.Case, Response> next = null;
     String version;
+    String composition;
     synchronized (lock) {
-      Deque<Scripted> queue = scripted.get(recorded.id());
+      Deque<Function<WireCorpus.Case, Response>> queue = scripted.get(recorded.id());
       if (queue != null) next = queue.poll();
-      version = resolvedVersion;
+      version = movedVersion;
+      composition = movedComposition;
     }
     Response response =
         next != null
-            ? next.response().apply(recorded)
+            ? next.apply(recorded)
             : new Response(
                 recorded.status(), headers(recorded), recorded.responseBody().toString());
-    boolean moves = next == null || next.movesVersion();
-    return version == null || !moves ? response : withResolvedVersion(response, recorded, version);
+    boolean resolved =
+        response.headers().keySet().stream().anyMatch(RESOLVED_HEADER::equalsIgnoreCase);
+    return composition == null || !resolved
+        ? response
+        : moved(response, recorded, composition, version);
   }
 
-  private static Response withResolvedVersion(
-      Response response, WireCorpus.Case recorded, String version) {
+  private static Response moved(
+      Response response, WireCorpus.Case recorded, String composition, String version) {
     Map<String, String> headers = new LinkedHashMap<>();
-    for (var header : response.headers().entrySet())
-      headers.put(
-          header.getKey(),
-          RESOLVED_HEADER.equalsIgnoreCase(header.getKey()) ? version : header.getValue());
+    for (var header : response.headers().entrySet()) {
+      String value = header.getValue();
+      if (COMPOSITION_HEADER.equalsIgnoreCase(header.getKey())) value = composition;
+      if (version != null && RESOLVED_HEADER.equalsIgnoreCase(header.getKey())) value = version;
+      headers.put(header.getKey(), value);
+    }
+    if (headers.keySet().stream().noneMatch(COMPOSITION_HEADER::equalsIgnoreCase))
+      headers.put(COMPOSITION_HEADER, composition);
+    if (version == null) return new Response(response.status(), headers, response.body());
     JsonElement body = JsonParser.parseString(response.body());
     if (body.isJsonObject()) {
       JsonObject object = body.getAsJsonObject();
@@ -352,29 +429,6 @@ final class CacheReplayTransport implements AutoCloseable {
     WireCorpus.require(
         at.getAsJsonObject().remove(path[path.length - 1]) != null,
         "recorded response has no " + pointer);
-  }
-
-  /**
-   * A request's identity. A versionless client sends no segment to mask, so the placeholder is
-   * inserted where the recorded paths carry one; the Context description, the one request such a
-   * client sends at {@code latest}, is masked like any other.
-   */
-  private WireCorpus.Key requestKey(
-      String method, String target, JsonElement body, boolean hasBody) {
-    if (versionless && !DESCRIBE_LATEST_PATH.matcher(target).matches()) {
-      Matcher matcher = UNVERSIONED_CTX_PATH.matcher(target);
-      if (matcher.matches())
-        return WireCorpus.key(
-            method, matcher.group(1) + "/{version}/" + matcher.group(2), body, hasBody);
-    }
-    return key(method, target, body, hasBody);
-  }
-
-  /** The version segment a request carries, none for a versionless client's operations. */
-  private String requestVersionSegment(String target) {
-    return versionless && !DESCRIBE_LATEST_PATH.matcher(target).matches()
-        ? null
-        : versionSegment(target);
   }
 
   /** The request's identity with the {@code {version}} segment masked. */

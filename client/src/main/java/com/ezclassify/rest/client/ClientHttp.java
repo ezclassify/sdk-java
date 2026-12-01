@@ -31,8 +31,12 @@ final class ClientHttp {
 
   static final int MAX_RESPONSE_BYTES = 32 << 20;
 
-  private static final int TOO_MANY_REQUESTS = 429;
+  private static final int BAD_REQUEST = 400;
   private static final int NOT_FOUND = 404;
+  private static final int PAYLOAD_TOO_LARGE = 413;
+  private static final int TOO_MANY_REQUESTS = 429;
+  private static final int SERVICE_UNAVAILABLE = 503;
+  private static final int GATEWAY_TIMEOUT = 504;
   private static final String DENIAL_MEMBER = "error";
   private static final String DENIAL_VALUE = "not_found";
 
@@ -225,7 +229,8 @@ final class ClientHttp {
    * Accept only successful HTTP statuses; redirects are not operation results.
    *
    * @param response the response to check
-   * @throws EzClassifyClientException if the status code is outside 200 through 299
+   * @throws EzClassifyClientException if the status code is outside 200 through 299, as the
+   *     subclass that names the refusal when the contract gives it one
    */
   static void requireSuccess(HttpResponse<String> response) {
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -243,12 +248,37 @@ final class ClientHttp {
         // The status remains authoritative. Do not echo an unstructured body that may contain
         // sensitive request data or internal diagnostics.
       }
-      if (response.statusCode() == TOO_MANY_REQUESTS) {
+      int status = response.statusCode();
+      if (status == TOO_MANY_REQUESTS || status == SERVICE_UNAVAILABLE) {
         Duration header = headerRetryAfter(response.headers());
         if (header != null) retryAfter = header;
       }
-      throw new EzClassifyClientException(response.statusCode(), message, code, detail, retryAfter);
+      throw error(status, message, code, detail, retryAfter);
     }
+  }
+
+  /**
+   * The exception for an error status: the subclass a caller branches on when the contract names
+   * the refusal by its status and code, otherwise the base type with the same fields.
+   */
+  private static EzClassifyClientException error(
+      int status, String message, String code, String detail, Duration retryAfter) {
+    if (status == BAD_REQUEST && "INVALID_INPUT".equals(code)) {
+      return new InvalidInputException(status, message, code, detail);
+    }
+    if (status == PAYLOAD_TOO_LARGE && "WORK_LIMIT".equals(code)) {
+      return new WorkLimitException(status, message, code, detail);
+    }
+    if (status == PAYLOAD_TOO_LARGE && "BODY_LIMIT".equals(code)) {
+      return new BodyLimitException(status, message, code, detail);
+    }
+    if (status == SERVICE_UNAVAILABLE) {
+      return new ServiceUnavailableException(status, message, code, detail, retryAfter);
+    }
+    if (status == GATEWAY_TIMEOUT) {
+      return new ServerTimeoutException(status, message, code, detail);
+    }
+    return new EzClassifyClientException(status, message, code, detail, retryAfter);
   }
 
   /**
