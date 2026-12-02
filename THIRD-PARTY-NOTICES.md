@@ -27,7 +27,7 @@ context and license texts.
 
 <!-- GENERATED-CLOSURE:BEGIN (scripts/gen-notices.mjs; do not edit by hand) -->
 
-- `com.google.code.gson:gson:2.14.0` - Apache-2.0
+- `com.google.code.gson:gson:2.15.0` - Apache-2.0
 
 <!-- GENERATED-CLOSURE:END -->
 
@@ -44,7 +44,7 @@ to parse HTTP responses. Its only declared dependency, the compile-time-only
 `error_prone_annotations`, is excluded in the parent POM, so Gson resolves as
 a single jar with no runtime dependencies.
 
-- `com.google.code.gson:gson:2.14.0` - **Apache License 2.0**
+- `com.google.code.gson:gson:2.15.0` - **Apache License 2.0**
   https://www.apache.org/licenses/LICENSE-2.0
 
 Source: https://github.com/google/gson
