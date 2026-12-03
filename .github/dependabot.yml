@@ -3,24 +3,23 @@
 
 version: 2
 
+multi-ecosystem-groups:
+  routine:
+    schedule:
+      interval: cron
+      cronjob: '17 3 * * *'
+      timezone: America/New_York
+    open-pull-requests-limit: 1
+
 updates:
   - package-ecosystem: maven
     directory: /
-    schedule:
-      interval: cron
-      cronjob: '17 3 * * *'
-      timezone: America/New_York
+    patterns: ['*']
+    multi-ecosystem-group: routine
     cooldown:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    groups:
-      maven-production:
-        dependency-type: production
-        update-types: [minor, patch]
-      maven-development:
-        dependency-type: development
-        update-types: [minor, patch]
     labels: [dependencies]
     ignore:
       - dependency-name: '*'
@@ -30,22 +29,15 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
-    open-pull-requests-limit: 1
 
   - package-ecosystem: npm
     directory: /tools
-    schedule:
-      interval: cron
-      cronjob: '17 3 * * *'
-      timezone: America/New_York
+    patterns: ['*']
+    multi-ecosystem-group: routine
     cooldown:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    groups:
-      npm-tools:
-        patterns: ["*"]
-        update-types: [minor, patch]
     labels: [dependencies]
     ignore:
       - dependency-name: '*'
@@ -55,23 +47,16 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
-    open-pull-requests-limit: 1
     versioning-strategy: increase-if-necessary
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: cron
-      cronjob: '17 3 * * *'
-      timezone: America/New_York
+    patterns: ['*']
+    multi-ecosystem-group: routine
     cooldown:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    groups:
-      github-actions:
-        patterns: ["*"]
-        update-types: [minor, patch]
     labels: [dependencies, ci]
     ignore:
       - dependency-name: '*'
@@ -81,4 +66,3 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
-    open-pull-requests-limit: 1
