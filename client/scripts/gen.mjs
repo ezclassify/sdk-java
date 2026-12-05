@@ -308,9 +308,9 @@ const JAVA_RESERVED_WORDS = new Set([
   'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class', 'const',
   'continue', 'default', 'do', 'double', 'else', 'enum', 'extends', 'final', 'finally', 'float',
   'for', 'goto', 'if', 'implements', 'import', 'instanceof', 'int', 'interface', 'long', 'native',
-  'new', 'package', 'private', 'protected', 'public', 'record', 'return', 'short', 'static',
+  'new', 'package', 'private', 'protected', 'public', 'return', 'short', 'static',
   'strictfp', 'super', 'switch', 'synchronized', 'this', 'throw', 'throws', 'transient', 'try',
-  'var', 'void', 'volatile', 'while', 'yield',
+  'void', 'volatile', 'while',
 ]);
 
 /** Return a legal Java record-component name without changing its JSON field constant. */
