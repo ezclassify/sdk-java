@@ -230,6 +230,28 @@ List<CategoryView> categories = source.categories();
 
 The server decides which keys exist. A key the Context does not hold is a 404 `scheme_not_found` on the first call, and it is never answered by the primary scheme. `schemes()` keeps one view per key, and each view's answers are cached on their own.
 
+## Recording a guide decision
+
+`document().audit` takes the document's date, which a guide's duration in years counts from, and the person applying guidance as your application identified them. `document().decide` records one person's decision on a guide finding and answers with the audit that decision leads to. Both read the optional choices from a `DocumentOptions`: the determinations already made, the response profile and the `documentDate` as `YYYY-MM-DD`.
+
+```java
+GuideActor actor = new GuideActor("jrivera@agency.example", "J. Rivera, Program Analyst");
+GuideFindingDetermination decision =
+    new GuideFindingDetermination(findingId, GuideFindingDecision.ACCEPTED, null, null);
+
+ContextDocumentDecisionResult answer =
+    context.document().decide(
+        documentText,
+        decision,
+        actor,
+        DocumentOptions.builder().documentDate("2026-12-05").build());
+
+System.out.println(answer.result().recorded()); // true only when the runtime's audit log kept the record
+System.out.println(answer.result().recordValue().result()); // the marking the decision led to, or null
+```
+
+A decision is sent once. If the connection fails, `decide` throws instead of sending it again, because the server may already have written the record; call it again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`.
+
 ## Response caching
 
 A Context handle answers a repeated identical question from memory. These operations are cached: `process`, `validate`, `explain`, `render`, `diff`, `aggregate`, `aggregateAssertions`, `applyPreset`, `suggest`, `suggestForCategories`, `scan`, `describeConcept`, the scheme and guide `view()`, `access().rules()`, `access().marking()`, and `describeCrosswalks()`. The [scheme reads](#reading-the-scheme-itself) and the Context description are held as connection state, described below. Every other operation reaches the server on every call.
@@ -241,7 +263,7 @@ A Context handle answers a repeated identical question from memory. These operat
 - **Lifetime.** Under a concrete Context version, entries stay until the composition moves, LRU eviction at 500 entries, or `context.clearCache()`. A `latest` binding, and one that names no version, keeps entries for five minutes, two minutes for scans, and one hour for concept descriptions, the access-rule list and the crosswalk inventory. These lifetimes are fixed.
 - **Invalidation.** Every answer names the composition that produced it: each component the Context resolves to, at its resolved version and content. When an answer, a success or an error, names a different composition than the one the handle holds, even one it held before, the handle drops its cached entries, the held description and the held scheme reads at once, pinned or not, because a floating component can be republished under the same Context version. The answer that reported the move belongs to the new composition and is kept. Any other answer that was in flight across the move reaches its caller but is not kept, so the handle never holds a mix of two compositions. A different resolved version on its own changes nothing. A 401 and the runtime's constant `{"error":"not_found"}` refusal also clear the entries, whatever credential the handle holds. A 404 that names a missing concept, scheme or guide is an answer about that resource and leaves the cache alone. A handle belongs to one caller identity; build a new one when the caller changes.
 
-Access checks reach the server on every call so each decision appears in its audit trail. Document operations, guide scan and evaluate, `access().describeRequirements`, `scheme().checkCoverage` and `scheme().notices`, and `crosswalk().translate` are never cached.
+Access checks reach the server on every call so each decision appears in its audit trail. Document operations including `document().decide`, guide scan and evaluate, `access().describeRequirements`, `scheme().checkCoverage` and `scheme().notices`, and `crosswalk().translate` are never cached.
 
 The scheme reads, `summary`, `concepts`, `categories`, `formats`, `scopes` and `labelPresets`, are not operation answers. Each reaches the server once per scheme view and is then held with the connection: a repeat costs no request, `clearCache()` leaves it in place, and it never expires. It is read again only after an answer names a different composition. Callers that read the same one at once share one request. A scheme read always goes to a concrete version: the binding's own, with no description request, or, under `latest` or a server-chosen version, the one the Context description names.
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ezclassify.rest.contract.ContextAccessRequirementsResult;
 import com.ezclassify.rest.contract.ContextDocumentAuditResult;
+import com.ezclassify.rest.contract.ContextDocumentDecisionResult;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -295,6 +296,7 @@ class DocumentAssessmentSemanticReplayTest {
   private static String route(String operation) {
     return switch (operation) {
       case "auditDocument", "cliDocument" -> "document/audit";
+      case "documentDecision" -> "document/decision";
       case "documentAccessRequirements" -> "access/describe-requirements";
       default -> throw new AssertionError("unsupported semantic operation: " + operation);
     };
@@ -305,6 +307,7 @@ class DocumentAssessmentSemanticReplayTest {
         switch (operation) {
           case "auditDocument", "cliDocument" ->
               WireJson.fromTree(output, ContextDocumentAuditResult.class);
+          case "documentDecision" -> WireJson.fromTree(output, ContextDocumentDecisionResult.class);
           case "documentAccessRequirements" ->
               WireJson.fromTree(output, ContextAccessRequirementsResult.class);
           default -> throw new AssertionError("unsupported semantic operation: " + operation);

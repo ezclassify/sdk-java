@@ -2,6 +2,9 @@ package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
+import com.ezclassify.rest.contract.GuideActor;
+import com.ezclassify.rest.contract.GuideDeterminationInput;
+import com.ezclassify.rest.contract.GuideFindingDetermination;
 import com.ezclassify.rest.contract.GuideRuleSelection;
 import com.ezclassify.rest.contract.ProcessingContext;
 import com.ezclassify.rest.contract.ProcessingRole;
@@ -28,6 +31,9 @@ final class WireCaseDrivers {
           Map.entry("ctx-describe.ok", Boundary.PUBLIC),
           Map.entry("ctx-describe.pinned", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.ok", Boundary.PUBLIC),
+          Map.entry("ctx-document-audit.guide-finding", Boundary.PUBLIC),
+          Map.entry("ctx-document-decision.accepted", Boundary.PUBLIC),
+          Map.entry("ctx-document-decision.unknown-finding", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.empty-text", Boundary.PRIVATE),
           Map.entry("ctx-describe.presets", Boundary.PUBLIC),
           Map.entry("ctx-describe.crosswalks", Boundary.PUBLIC),
@@ -330,8 +336,15 @@ final class WireCaseDrivers {
           ctx.document()
               .audit(
                   text(body, "text"),
-                  null,
-                  DocumentResponseProfile.fromWire(text(body, "responseProfile")));
+                  body.has("actor") ? actor(body.getAsJsonObject("actor")) : null,
+                  documentOptions(body));
+      case "document/decision" ->
+          ctx.document()
+              .decide(
+                  text(body, "text"),
+                  determination(body.getAsJsonObject("decision")),
+                  actor(body.getAsJsonObject("actor")),
+                  documentOptions(body));
       default -> throw new AssertionError("unowned public POST " + c.id());
     };
   }
@@ -430,6 +443,26 @@ final class WireCaseDrivers {
       selections.add(new GuideRuleSelection(text(selection, "guideId"), text(selection, "ruleId")));
     }
     return selections.toArray(GuideRuleSelection[]::new);
+  }
+
+  /** The document choices a recorded request carries, each only when it is recorded. */
+  private static DocumentOptions documentOptions(JsonObject body) {
+    DocumentOptions.Builder options =
+        DocumentOptions.builder().documentDate(optional(body, "documentDate"));
+    if (body.has("responseProfile"))
+      options.responseProfile(DocumentResponseProfile.fromWire(text(body, "responseProfile")));
+    if (body.has("guideDeterminations"))
+      options.determinations(
+          WireJson.fromTree(body.get("guideDeterminations"), GuideDeterminationInput.class));
+    return options.build();
+  }
+
+  private static GuideActor actor(JsonObject actor) {
+    return WireJson.fromTree(actor, GuideActor.class);
+  }
+
+  private static GuideFindingDetermination determination(JsonObject decision) {
+    return WireJson.fromTree(decision, GuideFindingDetermination.class);
   }
 
   private static List<String> strings(JsonObject body, String name) {

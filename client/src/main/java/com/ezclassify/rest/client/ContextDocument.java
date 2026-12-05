@@ -1,8 +1,10 @@
 package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.ContextDocumentAuditResult;
+import com.ezclassify.rest.contract.ContextDocumentDecisionResult;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
-import com.ezclassify.rest.contract.GuideDeterminationInput;
+import com.ezclassify.rest.contract.GuideActor;
+import com.ezclassify.rest.contract.GuideFindingDetermination;
 import com.ezclassify.rest.contract.Utf8Offsets;
 import com.google.gson.JsonObject;
 
@@ -15,36 +17,94 @@ public final class ContextDocument {
   }
 
   /**
-   * Audits a document with the default {@link DocumentResponseProfile#STANDARD} projection.
+   * Audits a document with the {@link DocumentResponseProfile#STANDARD} projection.
    *
    * @param text exact document text
    * @return resolved Context envelope containing the structural and guide audit
    */
   public ContextDocumentAuditResult audit(String text) {
-    return audit(text, null, DocumentResponseProfile.STANDARD);
+    return audit(
+        text,
+        null,
+        DocumentOptions.builder().responseProfile(DocumentResponseProfile.STANDARD).build());
   }
 
   /**
-   * Audits a document using explicit analyst determinations and response projection.
+   * Audits a document using the choices the options carry. A choice the options leave out is left
+   * to the server.
    *
    * @param text exact document text
-   * @param determinations optional accepted/rejected findings and manual selections
-   * @param profile requested response detail profile
+   * @param actor the person applying guidance, as your application identified them, so a marking
+   *     can name them, or {@code null} for none
+   * @param options determinations already made, the response projection and the document's date
    * @return resolved Context envelope containing the structural and guide audit
+   * @throws IllegalArgumentException if the text or the options are null or the text is not valid
+   *     Unicode
    */
-  public ContextDocumentAuditResult audit(
-      String text, GuideDeterminationInput determinations, DocumentResponseProfile profile) {
+  public ContextDocumentAuditResult audit(String text, GuideActor actor, DocumentOptions options) {
+    return ctx.postTyped(
+        "document/audit", body(text, actor, options), ContextDocumentAuditResult.class);
+  }
+
+  /**
+   * Records one person's decision on a guide finding and answers with the audit that decision leads
+   * to. The decision replaces any determination on the same finding.
+   *
+   * <p>The call is never cached: the request is what puts the decision in the runtime's audit log,
+   * and the result's {@code recorded} says whether it got there. It is sent exactly once. After a
+   * transport failure it throws instead of sending the decision again, because the server may
+   * already have written the record; ask again only when a second record is wanted. It ends within
+   * the client's request timeout.
+   *
+   * @param text exact document text the decision was made on
+   * @param decision the finding and whether it applies
+   * @param actor the person deciding, as your application identified them
+   * @return resolved Context envelope with the record, whether it was recorded, and the audit
+   * @throws IllegalArgumentException if an argument is null or the text is not valid Unicode
+   * @throws InvalidInputException if the server refuses the decision, such as a finding the
+   *     document does not hold (detail {@code unknown-finding})
+   */
+  public ContextDocumentDecisionResult decide(
+      String text, GuideFindingDetermination decision, GuideActor actor) {
+    return decide(text, decision, actor, DocumentOptions.defaults());
+  }
+
+  /**
+   * As {@link #decide(String, GuideFindingDetermination, GuideActor)}, with the choices the options
+   * carry.
+   *
+   * @param text exact document text the decision was made on
+   * @param decision the finding and whether it applies
+   * @param actor the person deciding, as your application identified them
+   * @param options determinations already made on other findings, the response projection and the
+   *     document's date
+   * @return resolved Context envelope with the record, whether it was recorded, and the audit
+   * @throws IllegalArgumentException if an argument is null or the text is not valid Unicode
+   * @throws InvalidInputException if the server refuses the decision
+   */
+  public ContextDocumentDecisionResult decide(
+      String text, GuideFindingDetermination decision, GuideActor actor, DocumentOptions options) {
+    Args.required(decision, "decision");
+    Args.required(actor, "actor");
+    JsonObject body = body(text, actor, options);
+    Json.put(body, "decision", WireJson.toTree(decision));
+    return ctx.postTyped("document/decision", body, ContextDocumentDecisionResult.class);
+  }
+
+  /** The request members the audit and the decision share. */
+  private static JsonObject body(String text, GuideActor actor, DocumentOptions options) {
+    Args.required(options, "options");
     Utf8Offsets.requireValidUnicode(text);
     JsonObject body = new JsonObject();
     Json.put(body, "text", text);
-    if (determinations != null)
-      Json.put(body, "guideDeterminations", WireJson.toTree(determinations));
-    Json.put(body, "responseProfile", requiredProfile(profile).toWire());
-    return ctx.postTyped("document/audit", body, ContextDocumentAuditResult.class);
-  }
-
-  private static DocumentResponseProfile requiredProfile(DocumentResponseProfile profile) {
-    if (profile == null) throw new IllegalArgumentException("response profile must not be null");
-    return profile;
+    if (options.determinations() != null) {
+      Json.put(body, "guideDeterminations", WireJson.toTree(options.determinations()));
+    }
+    if (options.responseProfile() != null) {
+      Json.put(body, "responseProfile", options.responseProfile().toWire());
+    }
+    if (options.documentDate() != null) Json.put(body, "documentDate", options.documentDate());
+    if (actor != null) Json.put(body, "actor", WireJson.toTree(actor));
+    return body;
   }
 }
