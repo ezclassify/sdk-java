@@ -1,7 +1,6 @@
 package com.ezclassify.rest.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,8 +31,7 @@ import org.junit.jupiter.api.Test;
  */
 @SuppressWarnings("restriction")
 class ContextDecideTest {
-  private static final String ROUTE = "/v1/ctx/ez-full/1.0.0/document/decision";
-  private static final String TEXT = "OPEN\nThis paragraph is sensitive.";
+  private static final String TEXT = "LOW\nThe launch date is in the handbook.";
   private static final GuideActor ACTOR = new GuideActor("reviewer-1", "A. Reviewer");
 
   private static WireCorpus.Case accepted;
@@ -58,30 +56,36 @@ class ContextDecideTest {
 
   private static GuideFindingDetermination decision() {
     return new GuideFindingDetermination(
-        "sha256:adca28b101a18bb38d132b34f0e2b20339514a018351ee11cc2d91e350dff1b6",
+        "sha256:11fc3f825270c7b48c6129be0191fe7a9be731a818a2a1840239cd026952f5e7",
         GuideFindingDecision.ACCEPTED,
-        "The paragraph states what the rule describes.",
+        "The handbook item covers this passage.",
         null);
   }
 
   private static ClientStubServer answering(WireCorpus.Case recorded) throws IOException {
     ClientStubServer stub =
         new ClientStubServer(
-            Map.of(ROUTE, recorded.responseBody().toString()),
+            Map.of(recorded.target(), recorded.responseBody().toString()),
             recorded.responseHeaders().get("x-ezclassify-resolved-version").getAsString());
-    stub.setStatus(ROUTE, recorded.status());
+    stub.setStatus(recorded.target(), recorded.status());
     return stub;
   }
 
+  /** The Context the recorded exchange was made against, read from its path. */
+  private static EzClassifyContext context(String url, WireCorpus.Case recorded) {
+    String[] pieces = recorded.target().split("/");
+    return new EzClassifyContext(url, pieces[3], pieces[4], null);
+  }
+
   private static EzClassifyContext context(String url) {
-    return new EzClassifyContext(url, "ez-full", "1.0.0", null);
+    return new EzClassifyContext(url, "ez-record", "1.0.0", null);
   }
 
   @Test
   void theDecisionAndTheActorGoToTheDecisionRouteAndTheRecordComesBack() throws Exception {
     try (ClientStubServer stub = answering(accepted)) {
       ContextDocumentDecisionResult answer =
-          context(stub.url())
+          context(stub.url(), accepted)
               .document()
               .decide(
                   TEXT,
@@ -90,14 +94,15 @@ class ContextDecideTest {
                   DocumentOptions.builder().documentDate("2026-12-05").build());
 
       assertEquals("POST", stub.lastRequest().method());
-      assertEquals(ROUTE, stub.lastRequest().path());
+      assertEquals(accepted.target(), stub.lastRequest().path());
       JsonObject sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
-      assertEquals(java.util.Set.of("text", "actor", "decision", "documentDate"), sent.keySet());
+      assertEquals(
+          java.util.Set.of("text", "actor", "determination", "documentDate"), sent.keySet());
       assertEquals(TEXT, sent.get("text").getAsString());
       assertEquals("2026-12-05", sent.get("documentDate").getAsString());
       assertEquals("reviewer-1", sent.getAsJsonObject("actor").get("id").getAsString());
       assertEquals("A. Reviewer", sent.getAsJsonObject("actor").get("name").getAsString());
-      JsonObject sentDecision = sent.getAsJsonObject("decision");
+      JsonObject sentDecision = sent.getAsJsonObject("determination");
       assertEquals("accepted", sentDecision.get("decision").getAsString());
       assertEquals(decision().findingId(), sentDecision.get("findingId").getAsString());
       assertEquals(decision().reason(), sentDecision.get("reason").getAsString());
@@ -105,8 +110,8 @@ class ContextDecideTest {
       JsonObject recorded = accepted.responseBody().getAsJsonObject().getAsJsonObject("result");
       assertEquals(recorded.get("recorded").getAsBoolean(), answer.result().recorded());
       assertEquals(
-          recorded.getAsJsonObject("record").get("recordId").getAsString(),
-          answer.result().record().recordId());
+          recorded.getAsJsonObject("record").get("decisionDigest").getAsString(),
+          answer.result().record().decisionDigest());
       assertEquals(decision().findingId(), answer.result().record().findingId());
       assertEquals(GuideFindingDecision.ACCEPTED, answer.result().record().decision());
       assertEquals(ACTOR, answer.result().record().actor());
@@ -116,11 +121,11 @@ class ContextDecideTest {
   @Test
   void aDecisionIsNeverServedFromTheCache() throws Exception {
     try (ClientStubServer stub = answering(accepted)) {
-      EzClassifyContext ctx = context(stub.url());
+      EzClassifyContext ctx = context(stub.url(), accepted);
       ctx.document().decide(TEXT, decision(), ACTOR);
       ctx.document().decide(TEXT, decision(), ACTOR);
 
-      assertEquals(2, stub.requestCount(ROUTE));
+      assertEquals(2, stub.requestCount(accepted.target()));
     }
   }
 
@@ -131,12 +136,12 @@ class ContextDecideTest {
       InvalidInputException refused =
           assertThrows(
               InvalidInputException.class,
-              () -> context(stub.url()).document().decide(TEXT, decision(), ACTOR));
+              () -> context(stub.url(), unknownFinding).document().decide(TEXT, decision(), ACTOR));
 
       assertEquals(400, refused.statusCode());
       assertEquals("INVALID_INPUT", refused.code());
       assertEquals("unknown-finding", refused.detail());
-      assertEquals(1, stub.requestCount(ROUTE));
+      assertEquals(1, stub.requestCount(unknownFinding.target()));
     }
   }
 
@@ -218,19 +223,51 @@ class ContextDecideTest {
   }
 
   @Test
-  void aDocumentDateMustBeARealCalendarDateInTheContractForm() {
-    DocumentOptions.Builder options = DocumentOptions.builder();
-    for (String bad : new String[] {"", "2026-1-5", "2026-02-30", "2026-13-01", "20261205", "x"}) {
-      assertThrows(IllegalArgumentException.class, () -> options.documentDate(bad), bad);
+  void inputsTheRuntimeJudgesReachTheWireAsGivenAndItsRefusalSurfaces() throws Exception {
+    GuideActor oddActor = new GuideActor("   ", "A.\nReviewer");
+    GuideFindingDetermination oddReason =
+        new GuideFindingDetermination(
+            decision().findingId(), GuideFindingDecision.ACCEPTED, "x\u0000y", null);
+    String route = accepted.target();
+    for (String detail :
+        new String[] {"invalid-actor", "invalid-document-date", "invalid-reason"}) {
+      try (ClientStubServer stub =
+          new ClientStubServer(
+              Map.of(
+                  route,
+                  "{\"error\":\"refused\",\"code\":\"INVALID_INPUT\",\"detail\":\""
+                      + detail
+                      + "\"}"),
+              "1.0.0")) {
+        stub.setStatus(route, 400);
+
+        InvalidInputException refused =
+            assertThrows(
+                InvalidInputException.class,
+                () ->
+                    context(stub.url(), accepted)
+                        .document()
+                        .decide(
+                            TEXT,
+                            oddReason,
+                            oddActor,
+                            DocumentOptions.builder().documentDate("2026-02-30").build()));
+
+        assertEquals(detail, refused.detail());
+        assertEquals(1, stub.requestCount(route));
+        JsonObject sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
+        assertEquals("   ", sent.getAsJsonObject("actor").get("id").getAsString());
+        assertEquals("A.\nReviewer", sent.getAsJsonObject("actor").get("name").getAsString());
+        assertEquals("2026-02-30", sent.get("documentDate").getAsString());
+        assertEquals("x\u0000y", sent.getAsJsonObject("determination").get("reason").getAsString());
+      }
     }
-    assertEquals("2028-02-29", options.documentDate("2028-02-29").build().documentDate());
-    assertFalse(options.documentDate(null).build().documentDate() != null);
   }
 
   @Test
   void anAuditCarriesTheDocumentDateAndTheActorOnlyWhenGiven() throws Exception {
     try (ClientStubServer stub =
-        new ClientStubServer(Map.of("/v1/ctx/ez-full/1.0.0/document/audit", "{}"), "1.0.0")) {
+        new ClientStubServer(Map.of("/v1/ctx/ez-record/1.0.0/document/audit", "{}"), "1.0.0")) {
       EzClassifyContext ctx = context(stub.url());
       assertThrows(
           EzClassifyClientException.class,

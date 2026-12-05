@@ -107,7 +107,7 @@ class CachePlanRunnerTest {
   void everyPlanIsRunOrDeclaredNotApplicable() {
     long run = plans().stream().filter(CachePlanRunnerTest::runs).count();
     long skipped = plans().size() - run;
-    assertEquals(67, plans().size());
+    assertEquals(68, plans().size());
     assertEquals(8, skipped, "cancellation x3, explicitNullMember x1, profileLoad x4");
     assertEquals(
         Set.of(

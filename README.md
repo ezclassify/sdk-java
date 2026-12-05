@@ -236,13 +236,13 @@ The server decides which keys exist. A key the Context does not hold is a 404 `s
 
 ```java
 GuideActor actor = new GuideActor("jrivera@agency.example", "J. Rivera, Program Analyst");
-GuideFindingDetermination decision =
+GuideFindingDetermination determination =
     new GuideFindingDetermination(findingId, GuideFindingDecision.ACCEPTED, null, null);
 
 ContextDocumentDecisionResult answer =
     context.document().decide(
         documentText,
-        decision,
+        determination,
         actor,
         DocumentOptions.builder().documentDate("2026-12-05").build());
 
@@ -250,7 +250,7 @@ System.out.println(answer.result().recorded()); // true only when the runtime's 
 System.out.println(answer.result().record().result()); // the marking the decision led to, or null
 ```
 
-A decision is sent once. If the connection fails, `decide` throws instead of sending it again, because the server may already have written the record; call it again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`.
+A decision is sent once. If the connection fails, `decide` throws instead of sending it again, because the server may already have written the record; call it again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`. The runtime also refuses an actor it cannot name (`invalid-actor`), a document date that is not a real calendar date (`invalid-document-date`) and a reason it will not record (`invalid-reason`), each as an `InvalidInputException` with that detail. The client sends these values as given and leaves the judgment to the runtime.
 
 ## Response caching
 

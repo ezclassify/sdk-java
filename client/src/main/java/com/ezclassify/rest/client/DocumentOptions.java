@@ -2,10 +2,7 @@ package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.DocumentResponseProfile;
 import com.ezclassify.rest.contract.GuideDeterminationInput;
-import java.time.DateTimeException;
-import java.time.LocalDate;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * Immutable choices for one document operation.
@@ -13,8 +10,6 @@ import java.util.regex.Pattern;
  * <p>Null omits an option, and the server applies its own default.
  */
 public final class DocumentOptions {
-  private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-
   private final GuideDeterminationInput determinations;
   private final DocumentResponseProfile responseProfile;
   private final String documentDate;
@@ -132,12 +127,12 @@ public final class DocumentOptions {
      * The document's date, which a guide's duration in years counts from. Without it such a
      * duration is not resolved.
      *
-     * @param value a real calendar date as {@code YYYY-MM-DD}, or null to omit it
+     * @param value the date as {@code YYYY-MM-DD}, sent as given, or null to omit it. The server
+     *     refuses a value that is not a real calendar date with detail {@code
+     *     invalid-document-date}.
      * @return this builder
-     * @throws IllegalArgumentException if the value is not a real calendar date in that form
      */
     public Builder documentDate(String value) {
-      if (value != null) requireDate(value);
       this.documentDate = value;
       return this;
     }
@@ -150,14 +145,5 @@ public final class DocumentOptions {
     public DocumentOptions build() {
       return new DocumentOptions(determinations, responseProfile, documentDate);
     }
-  }
-
-  private static void requireDate(String value) {
-    try {
-      if (DATE.matcher(value).matches() && LocalDate.parse(value).toString().equals(value)) return;
-    } catch (DateTimeException notADate) {
-      // Reported below with the rest of the malformed forms.
-    }
-    throw new IllegalArgumentException("documentDate must be a calendar date as YYYY-MM-DD");
   }
 }

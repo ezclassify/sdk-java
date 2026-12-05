@@ -32,6 +32,8 @@ final class WireCaseDrivers {
           Map.entry("ctx-describe.pinned", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.ok", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.guide-finding", Boundary.PUBLIC),
+          Map.entry("ctx-document-audit.guide-finding-provenance", Boundary.PUBLIC),
+          Map.entry("ctx-describe.record", Boundary.PUBLIC),
           Map.entry("ctx-document-decision.accepted", Boundary.PUBLIC),
           Map.entry("ctx-document-decision.unknown-finding", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.empty-text", Boundary.PRIVATE),
@@ -342,7 +344,7 @@ final class WireCaseDrivers {
           ctx.document()
               .decide(
                   text(body, "text"),
-                  determination(body.getAsJsonObject("decision")),
+                  determination(body.getAsJsonObject("determination")),
                   actor(body.getAsJsonObject("actor")),
                   documentOptions(body));
       default -> throw new AssertionError("unowned public POST " + c.id());

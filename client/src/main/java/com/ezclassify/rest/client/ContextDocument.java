@@ -38,8 +38,11 @@ public final class ContextDocument {
    *     can name them, or {@code null} for none
    * @param options determinations already made, the response projection and the document's date
    * @return resolved Context envelope containing the structural and guide audit
-   * @throws IllegalArgumentException if the text or the options are null or the text is not valid
+   * @throws IllegalArgumentException if the text or the options are null, or the text is not valid
    *     Unicode
+   * @throws InvalidInputException if the server refuses the request, such as an actor it cannot
+   *     name (detail {@code invalid-actor}) or a document date that is not a real calendar date
+   *     (detail {@code invalid-document-date})
    */
   public ContextDocumentAuditResult audit(String text, GuideActor actor, DocumentOptions options) {
     return ctx.postTyped(
@@ -57,16 +60,18 @@ public final class ContextDocument {
    * the client's request timeout.
    *
    * @param text exact document text the decision was made on
-   * @param decision the finding and whether it applies
+   * @param determination the finding and whether it applies
    * @param actor the person deciding, as your application identified them
    * @return resolved Context envelope with the record, whether it was recorded, and the audit
    * @throws IllegalArgumentException if an argument is null or the text is not valid Unicode
    * @throws InvalidInputException if the server refuses the decision, such as a finding the
-   *     document does not hold (detail {@code unknown-finding})
+   *     document does not hold (detail {@code unknown-finding}), an actor it cannot name (detail
+   *     {@code invalid-actor}), a document date that is not a real calendar date (detail {@code
+   *     invalid-document-date}) or a reason it will not record (detail {@code invalid-reason})
    */
   public ContextDocumentDecisionResult decide(
-      String text, GuideFindingDetermination decision, GuideActor actor) {
-    return decide(text, decision, actor, DocumentOptions.defaults());
+      String text, GuideFindingDetermination determination, GuideActor actor) {
+    return decide(text, determination, actor, DocumentOptions.defaults());
   }
 
   /**
@@ -74,20 +79,24 @@ public final class ContextDocument {
    * carry.
    *
    * @param text exact document text the decision was made on
-   * @param decision the finding and whether it applies
+   * @param determination the finding and whether it applies
    * @param actor the person deciding, as your application identified them
    * @param options determinations already made on other findings, the response projection and the
    *     document's date
    * @return resolved Context envelope with the record, whether it was recorded, and the audit
    * @throws IllegalArgumentException if an argument is null or the text is not valid Unicode
-   * @throws InvalidInputException if the server refuses the decision
+   * @throws InvalidInputException if the server refuses the decision, for any of the reasons given
+   *     for {@link #decide(String, GuideFindingDetermination, GuideActor)}
    */
   public ContextDocumentDecisionResult decide(
-      String text, GuideFindingDetermination decision, GuideActor actor, DocumentOptions options) {
-    Args.required(decision, "decision");
+      String text,
+      GuideFindingDetermination determination,
+      GuideActor actor,
+      DocumentOptions options) {
+    Args.required(determination, "determination");
     Args.required(actor, "actor");
     JsonObject body = body(text, actor, options);
-    Json.put(body, "decision", WireJson.toTree(decision));
+    Json.put(body, "determination", WireJson.toTree(determination));
     return ctx.postTyped("document/decision", body, ContextDocumentDecisionResult.class);
   }
 
