@@ -54,7 +54,6 @@ final class WireJson {
   // Double, so an integer 3 would go back to the server as 3.0.
   private static final Gson GSON =
       new GsonBuilder()
-          .setFieldNamingStrategy(WireJson::wireName)
           .registerTypeAdapterFactory(new ContractEnumAdapterFactory())
           .registerTypeAdapterFactory(new RequiredPrimitiveAdapterFactory())
           .setObjectToNumberStrategy(in -> Json.toNumber(in.nextString()))
@@ -69,32 +68,6 @@ final class WireJson {
           .create();
 
   private WireJson() {}
-
-  /**
-   * The member name a record component travels under. The generator gives a member whose contract
-   * name is a Java keyword a {@code Value} suffix, such as {@code recordValue} for {@code record}.
-   * The record's own {@code JSON_FIELD_*} constants hold the contract names, so a component whose
-   * name is a constant's value plus that suffix goes by the constant's value. Every other component
-   * goes by its own name.
-   */
-  private static String wireName(java.lang.reflect.Field component) {
-    String name = component.getName();
-    if (!name.endsWith("Value")) return name;
-    for (java.lang.reflect.Field constant : component.getDeclaringClass().getFields()) {
-      if (!constant.getName().startsWith("JSON_FIELD_")
-          || !java.lang.reflect.Modifier.isStatic(constant.getModifiers())
-          || constant.getType() != String.class) {
-        continue;
-      }
-      try {
-        String wire = (String) constant.get(null);
-        if (name.equals(wire + "Value")) return wire;
-      } catch (IllegalAccessException e) {
-        throw new IllegalStateException(e);
-      }
-    }
-    return name;
-  }
 
   static <T> T projectedFromTree(JsonElement value, Class<T> type) {
     try {

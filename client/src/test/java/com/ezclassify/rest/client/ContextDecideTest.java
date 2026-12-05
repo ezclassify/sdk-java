@@ -106,10 +106,10 @@ class ContextDecideTest {
       assertEquals(recorded.get("recorded").getAsBoolean(), answer.result().recorded());
       assertEquals(
           recorded.getAsJsonObject("record").get("recordId").getAsString(),
-          answer.result().recordValue().recordId());
-      assertEquals(decision().findingId(), answer.result().recordValue().findingId());
-      assertEquals(GuideFindingDecision.ACCEPTED, answer.result().recordValue().decision());
-      assertEquals(ACTOR, answer.result().recordValue().actor());
+          answer.result().record().recordId());
+      assertEquals(decision().findingId(), answer.result().record().findingId());
+      assertEquals(GuideFindingDecision.ACCEPTED, answer.result().record().decision());
+      assertEquals(ACTOR, answer.result().record().actor());
     }
   }
 

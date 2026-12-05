@@ -247,7 +247,7 @@ ContextDocumentDecisionResult answer =
         DocumentOptions.builder().documentDate("2026-12-05").build());
 
 System.out.println(answer.result().recorded()); // true only when the runtime's audit log kept the record
-System.out.println(answer.result().recordValue().result()); // the marking the decision led to, or null
+System.out.println(answer.result().record().result()); // the marking the decision led to, or null
 ```
 
 A decision is sent once. If the connection fails, `decide` throws instead of sending it again, because the server may already have written the record; call it again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`.

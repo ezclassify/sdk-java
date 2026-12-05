@@ -1833,7 +1833,7 @@ public final class com.ezclassify.rest.contract.DocumentDecisionResult extends j
   public boolean recorded();
   public com.ezclassify.rest.contract.DocumentAuditReport report();
   public com.ezclassify.rest.contract.DocumentDecisionResult(boolean, com.ezclassify.rest.contract.GuideDecisionRecord, com.ezclassify.rest.contract.DocumentAuditReport);
-  public com.ezclassify.rest.contract.GuideDecisionRecord recordValue();
+  public com.ezclassify.rest.contract.GuideDecisionRecord record();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();

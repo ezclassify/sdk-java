@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
 import com.ezclassify.rest.contract.DocumentAuditReport;
-import com.ezclassify.rest.contract.DocumentDecisionResult;
 import com.ezclassify.rest.contract.GuideWhenNode;
 import com.ezclassify.rest.contract.ProcessResult;
 import com.ezclassify.rest.contract.ValidateResult;
@@ -53,27 +52,6 @@ class WireJsonTest {
 
     assertEquals(Integer.valueOf(3), decoded.value());
     assertEquals(wire, WireJson.toTree(decoded).toString());
-  }
-
-  @Test
-  void aMemberNamedForAJavaKeywordTravelsUnderItsContractName() throws Exception {
-    // The generated component is recordValue; the contract member is record, in both directions.
-    JsonObject wire =
-        WireCorpus.vendored()
-            .cases
-            .get("ctx-document-decision.accepted")
-            .responseBody()
-            .getAsJsonObject()
-            .getAsJsonObject("result");
-
-    DocumentDecisionResult decoded = WireJson.fromTree(wire, DocumentDecisionResult.class);
-
-    assertEquals(
-        wire.getAsJsonObject("record").get("recordId").getAsString(),
-        decoded.recordValue().recordId());
-    JsonObject encoded = WireJson.toTree(decoded).getAsJsonObject();
-    assertTrue(encoded.has("record"), encoded.toString());
-    assertFalse(encoded.has("recordValue"), encoded.toString());
   }
 
   @Test
