@@ -43,11 +43,11 @@ class WireCorpusTest {
     corpus.requireIds(WireCaseDrivers.DRIVERS.keySet());
     assertEquals(121, corpus.cases.size());
     assertEquals(
-        94,
+        95,
         WireCaseDrivers.DRIVERS.values().stream()
             .filter(v -> v == WireCaseDrivers.Boundary.PUBLIC)
             .count());
-    assertEquals(27, WireCaseDrivers.PRIVATE_REASONS.size());
+    assertEquals(26, WireCaseDrivers.PRIVATE_REASONS.size());
     assertEquals(
         WireCaseDrivers.PRIVATE_REASONS.keySet(),
         WireCaseDrivers.DRIVERS.entrySet().stream()
@@ -82,15 +82,7 @@ class WireCorpusTest {
         .map(id -> DynamicTest.dynamicTest(id, () -> run(corpus.cases.get(id))));
   }
 
-  static void auditDefaultControl(WireCorpus.Case c) throws Exception {
-    run(c, true);
-  }
-
   private static void run(WireCorpus.Case c) throws Exception {
-    run(c, false);
-  }
-
-  private static void run(WireCorpus.Case c, boolean auditDefault) throws Exception {
     var replay = new WireCorpus.Replay(c);
     List<Throwable> handlerFailures = new java.util.concurrent.CopyOnWriteArrayList<>();
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -156,7 +148,7 @@ class WireCorpusTest {
                   WireCaseDrivers.credentials(c),
                   observed,
                   new ContextCacheOptions(true));
-          value = auditDefault ? context.document().audit("") : WireCaseDrivers.invoke(c, context);
+          value = WireCaseDrivers.invoke(c, context);
         } else {
           try (var client = new EzClassifyClient(base, WireCaseDrivers.credentials(c))) {
             // An existing private pool seam; no SDK transport API is introduced for tests.

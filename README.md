@@ -232,7 +232,7 @@ The server decides which keys exist. A key the Context does not hold is a 404 `s
 
 ## Recording a guide decision
 
-`document().audit` takes the document's date, which a guide's duration in years counts from, and the person applying guidance as your application identified them. `document().decide` records one person's decision on a guide finding and answers with the audit that decision leads to. Both read the optional choices from a `DocumentOptions`: the determinations already made, the response profile and the `documentDate` as `YYYY-MM-DD`.
+`document().audit` takes the document's date, which a guide's duration in years counts from, and the person applying guidance as your application identified them. `document().decide` records one person's decision on a guide finding and answers with the audit that decision leads to. `audit` reads its optional choices from a `DocumentOptions`: the determinations already made, the response profile, the `documentDate` as `YYYY-MM-DD` and the `actor`. `decide` takes the actor as a required argument and the other choices from a `DocumentOptions`. A choice left out is left to the server.
 
 ```java
 GuideActor actor = new GuideActor("jrivera@agency.example", "J. Rivera, Program Analyst");
@@ -250,7 +250,7 @@ System.out.println(answer.result().recorded()); // true only when the runtime's 
 System.out.println(answer.result().record().result()); // the marking the decision led to, or null
 ```
 
-A decision is sent once. If the connection fails, `decide` throws instead of sending it again, because the server may already have written the record; call it again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`. The runtime also refuses an actor it cannot name (`invalid-actor`), a document date that is not a real calendar date (`invalid-document-date`) and a reason it will not record (`invalid-reason`), each as an `InvalidInputException` with that detail. The client sends these values as given and leaves the judgment to the runtime.
+A decision is sent once. Once the request has left, any failure from `decide` other than the runtime's own 4xx refusal (a timeout, a connection that failed or an answer the client cannot read) leaves it unknown whether the runtime wrote the record. `decide` never sends the request again after a failure, so ask again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`; the runtime's other refusals carry `invalid-document-date`, `invalid-actor` and `invalid-reason`. The runtime judges the actor, the document date and the reason; `audit` and `decide` send them as given.
 
 ## Response caching
 

@@ -292,11 +292,11 @@ class RequestSchemaConformanceTest {
                 x.document()
                     .audit(
                         "document text",
-                        ACTOR,
                         DocumentOptions.builder()
                             .determinations(DETERMINATIONS)
                             .responseProfile(DocumentResponseProfile.FULL)
                             .documentDate("2026-12-05")
+                            .actor(ACTOR)
                             .build())));
     c.put(
         "document.decide",

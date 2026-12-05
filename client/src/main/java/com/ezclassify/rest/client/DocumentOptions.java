@@ -1,6 +1,7 @@
 package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.DocumentResponseProfile;
+import com.ezclassify.rest.contract.GuideActor;
 import com.ezclassify.rest.contract.GuideDeterminationInput;
 import java.util.Objects;
 
@@ -13,11 +14,14 @@ public final class DocumentOptions {
   private final GuideDeterminationInput determinations;
   private final DocumentResponseProfile responseProfile;
   private final String documentDate;
+  private final GuideActor actor;
 
   private DocumentOptions(
       GuideDeterminationInput determinations,
       DocumentResponseProfile responseProfile,
-      String documentDate) {
+      String documentDate,
+      GuideActor actor) {
+    this.actor = actor;
     this.determinations = determinations;
     this.responseProfile = responseProfile;
     this.documentDate = documentDate;
@@ -50,18 +54,28 @@ public final class DocumentOptions {
     return documentDate;
   }
 
+  /**
+   * The person applying guidance, as your application identified them, so a marking can name them.
+   *
+   * @return the actor, or null when omitted
+   */
+  public GuideActor actor() {
+    return actor;
+  }
+
   @Override
   public boolean equals(Object other) {
     if (this == other) return true;
     if (!(other instanceof DocumentOptions that)) return false;
     return Objects.equals(determinations, that.determinations)
         && Objects.equals(responseProfile, that.responseProfile)
-        && Objects.equals(documentDate, that.documentDate);
+        && Objects.equals(documentDate, that.documentDate)
+        && Objects.equals(actor, that.actor);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(determinations, responseProfile, documentDate);
+    return Objects.hash(determinations, responseProfile, documentDate, actor);
   }
 
   @Override
@@ -72,6 +86,8 @@ public final class DocumentOptions {
         + responseProfile
         + ", documentDate="
         + documentDate
+        + ", actor="
+        + actor
         + "]";
   }
 
@@ -100,6 +116,7 @@ public final class DocumentOptions {
     private GuideDeterminationInput determinations;
     private DocumentResponseProfile responseProfile;
     private String documentDate;
+    private GuideActor actor;
 
     /**
      * The findings and manual selections already decided on this document.
@@ -138,12 +155,24 @@ public final class DocumentOptions {
     }
 
     /**
+     * The person applying guidance, as your application identified them. The runtime judges it: it
+     * refuses one it cannot name with detail {@code invalid-actor}.
+     *
+     * @param value the actor, sent as given, or null to omit it
+     * @return this builder
+     */
+    public Builder actor(GuideActor value) {
+      this.actor = value;
+      return this;
+    }
+
+    /**
      * Snapshot these choices for an operation.
      *
      * @return immutable options
      */
     public DocumentOptions build() {
-      return new DocumentOptions(determinations, responseProfile, documentDate);
+      return new DocumentOptions(determinations, responseProfile, documentDate, actor);
     }
   }
 }

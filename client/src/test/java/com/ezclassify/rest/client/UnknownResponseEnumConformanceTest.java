@@ -217,7 +217,6 @@ class UnknownResponseEnumConformanceTest {
     ctx.document()
         .audit(
             "d",
-            null,
             DocumentOptions.builder()
                 .determinations(determinations)
                 .responseProfile(DocumentResponseProfile.fromString("everything"))
@@ -255,7 +254,6 @@ class UnknownResponseEnumConformanceTest {
     ctx.document()
         .audit(
             "d",
-            null,
             DocumentOptions.builder()
                 .determinations(determinations)
                 .responseProfile(DocumentResponseProfile.SUMMARY)

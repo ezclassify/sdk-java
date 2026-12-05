@@ -274,16 +274,28 @@ class ContextDecideTest {
           () ->
               ctx.document()
                   .audit(
-                      TEXT, ACTOR, DocumentOptions.builder().documentDate("2026-12-05").build()));
+                      TEXT,
+                      DocumentOptions.builder().documentDate("2026-12-05").actor(ACTOR).build()));
       JsonObject sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
       assertEquals("2026-12-05", sent.get("documentDate").getAsString());
       assertEquals(ACTOR.id(), sent.getAsJsonObject("actor").get("id").getAsString());
 
-      assertThrows(
-          EzClassifyClientException.class,
-          () -> ctx.document().audit(TEXT, null, DocumentOptions.defaults()));
+      assertThrows(EzClassifyClientException.class, () -> ctx.document().audit(TEXT));
       sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
       assertEquals(java.util.Set.of("text"), sent.keySet());
+    }
+  }
+
+  @Test
+  void aDecisionTakesItsActorAsAnArgumentOnly() throws Exception {
+    try (ClientStubServer stub = answering(accepted)) {
+      EzClassifyContext ctx = context(stub.url(), accepted);
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              ctx.document()
+                  .decide(TEXT, decision(), ACTOR, DocumentOptions.builder().actor(ACTOR).build()));
+      assertEquals(0, stub.requestCount());
     }
   }
 

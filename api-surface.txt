@@ -51,7 +51,7 @@ public final class com.ezclassify.rest.client.ContextCrosswalk {
 }
 public final class com.ezclassify.rest.client.ContextDocument {
   public com.ezclassify.rest.contract.ContextDocumentAuditResult audit(java.lang.String);
-  public com.ezclassify.rest.contract.ContextDocumentAuditResult audit(java.lang.String, com.ezclassify.rest.contract.GuideActor, com.ezclassify.rest.client.DocumentOptions);
+  public com.ezclassify.rest.contract.ContextDocumentAuditResult audit(java.lang.String, com.ezclassify.rest.client.DocumentOptions);
   public com.ezclassify.rest.contract.ContextDocumentDecisionResult decide(java.lang.String, com.ezclassify.rest.contract.GuideFindingDetermination, com.ezclassify.rest.contract.GuideActor);
   public com.ezclassify.rest.contract.ContextDocumentDecisionResult decide(java.lang.String, com.ezclassify.rest.contract.GuideFindingDetermination, com.ezclassify.rest.contract.GuideActor, com.ezclassify.rest.client.DocumentOptions);
 }
@@ -109,6 +109,7 @@ public final class com.ezclassify.rest.client.ContextSchemes {
 public final class com.ezclassify.rest.client.DocumentOptions {
   public boolean equals(java.lang.Object);
   public com.ezclassify.rest.contract.DocumentResponseProfile responseProfile();
+  public com.ezclassify.rest.contract.GuideActor actor();
   public com.ezclassify.rest.contract.GuideDeterminationInput determinations();
   public int hashCode();
   public java.lang.String documentDate();
@@ -118,6 +119,7 @@ public final class com.ezclassify.rest.client.DocumentOptions {
 }
 public final class com.ezclassify.rest.client.DocumentOptions$Builder {
   public com.ezclassify.rest.client.DocumentOptions build();
+  public com.ezclassify.rest.client.DocumentOptions$Builder actor(com.ezclassify.rest.contract.GuideActor);
   public com.ezclassify.rest.client.DocumentOptions$Builder determinations(com.ezclassify.rest.contract.GuideDeterminationInput);
   public com.ezclassify.rest.client.DocumentOptions$Builder documentDate(java.lang.String);
   public com.ezclassify.rest.client.DocumentOptions$Builder responseProfile(com.ezclassify.rest.contract.DocumentResponseProfile);
