@@ -5,6 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.ezclassify.rest.contract.ContextDocumentDecisionResult;
+import com.ezclassify.rest.contract.GuideActor;
+import com.ezclassify.rest.contract.GuideCompiledResult;
+import com.ezclassify.rest.contract.GuideDecisionRecord;
+import com.ezclassify.rest.contract.GuideFindingDecision;
+import com.ezclassify.rest.contract.GuideFindingDetermination;
 import com.ezclassify.rest.contract.ProcessResult;
 import com.ezclassify.rest.contract.RecognitionStatus;
 import com.ezclassify.rest.contract.RenderPreservation;
@@ -17,17 +23,26 @@ import org.junit.jupiter.api.Test;
 class LiveServerSmokeTest {
   private static final String CONTEXT_ID = "cedar-valley-protection";
 
-  @Test
-  void processAndHealthAgainstLiveV1Server() throws Exception {
+  /** A Context whose guide nominates a finding in {@link #GUIDE_TEXT}. */
+  private static final String GUIDE_CONTEXT_ID = "capco-demo";
+
+  private static final String GUIDE_TEXT = "A test is scheduled for 12 March.";
+
+  private static EzClassifyClient liveClient() {
     String preset = firstNonBlank(env("EZC_SMOKE_URL"), System.getProperty("ezc.smoke.url"));
     assertNotNull(preset, "make smoke requires URL=<licensed-rest-deployment>");
     assertTrue(!preset.isBlank(), "live deployment URL must not be blank");
     String baseUrl = preset.replaceAll("/+$", "");
-    // 1. /v1/health through the SDK's own ping(): proves the GET path and
-    //    the engine-version contract.
     RestClientCredentials credentials =
         new RestClientCredentials(env("EZC_SMOKE_ACCESS_TOKEN"), env("EZC_SMOKE_CONTEXT_TOKEN"));
-    EzClassifyClient client = new EzClassifyClient(baseUrl, credentials);
+    return new EzClassifyClient(baseUrl, credentials);
+  }
+
+  @Test
+  void processAndHealthAgainstLiveV1Server() throws Exception {
+    EzClassifyClient client = liveClient();
+    // 1. /v1/health through the SDK's own ping(): proves the GET path and
+    //    the engine-version contract.
     PingResult ping = client.ping();
     assertNotNull(ping.engineVersion(), "ping returned null engineVersion");
     assertTrue(
@@ -78,6 +93,53 @@ class LiveServerSmokeTest {
                             .build()));
     assertEquals(400, refusal.statusCode());
     assertEquals("INVALID_INPUT", refusal.code());
+  }
+
+  @Test
+  void decisionOnANominatedFindingAgainstLiveV1Server() {
+    EzClassifyContext context =
+        liveClient()
+            .context(firstNonBlank(env("EZC_SMOKE_GUIDE_CONTEXT_ID"), GUIDE_CONTEXT_ID), "latest");
+    String text = firstNonBlank(env("EZC_SMOKE_GUIDE_TEXT"), GUIDE_TEXT);
+    GuideActor actor = new GuideActor("smoke-reviewer", "Smoke Reviewer");
+
+    var nominations =
+        context.document().audit(text).result().guideAssessment().evaluation().nominations();
+    assertTrue(!nominations.isEmpty(), "the guide must nominate a finding in the smoke text");
+    String findingId = nominations.get(0).findingId();
+
+    ContextDocumentDecisionResult decided =
+        context
+            .document()
+            .decide(
+                text,
+                new GuideFindingDetermination(findingId, GuideFindingDecision.ACCEPTED, null, null),
+                actor);
+    GuideDecisionRecord record = decided.result().record();
+    assertEquals(findingId, record.findingId());
+    assertEquals(actor, record.actor());
+    assertEquals(GuideFindingDecision.ACCEPTED, record.decision());
+    GuideCompiledResult determined =
+        decided.result().report().guideAssessment().determinedRequiredWhole();
+    assertNotNull(determined, "the decision must lead to a determined result");
+    assertNotNull(determined.rendered());
+    assertTrue(!determined.rendered().isBlank(), "the determined result must carry a marking");
+    assertNotNull(determined.surfaces());
+
+    InvalidInputException refusal =
+        assertThrows(
+            InvalidInputException.class,
+            () ->
+                context
+                    .document()
+                    .decide(
+                        text,
+                        new GuideFindingDetermination(
+                            "sha256:" + "a".repeat(64), GuideFindingDecision.ACCEPTED, null, null),
+                        actor));
+    assertEquals(400, refusal.statusCode());
+    assertEquals("INVALID_INPUT", refusal.code());
+    assertEquals("unknown-finding", refusal.detail());
   }
 
   private static String smokeContextId() {
