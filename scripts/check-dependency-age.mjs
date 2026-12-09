@@ -25,6 +25,20 @@
  * time the version was published there; Maven has no lockfile, the poms pin
  * every version, and these reports are the resolved set.
  *
+ * The gate judges what a change brings into the tree. An npm package inside the
+ * window that the base lockfile already holds, with the same version and the
+ * same integrity, is not entering in this change and is admitted without a
+ * query. An npm package inside the window is otherwise admitted when it is a
+ * security fix for the version it replaces: the version the same lockfile locks
+ * at the merge base of HEAD and the base ref. OSV is asked about the replaced
+ * versions and the new one; the new version is admitted when the old ones carry
+ * at least one advisory between them and it carries none. Withdrawn advisories
+ * are ignored, and OSV is asked only about packages inside the window. A new
+ * package, an unreadable base lockfile, a missing base ref or an advisory
+ * source that cannot answer leaves the package refused. Maven artifacts have no
+ * lockfile and so no base to compare against; one inside the window is always
+ * refused.
+ *
  * Lookups run a few at a time. Each request has a timeout, a request that fails
  * in a way that can pass on another try (no answer, 408, 429, 5xx) is retried a
  * bounded number of times, and the run as a whole has an overall bound. A
@@ -36,14 +50,17 @@
  *
  *     node scripts/check-dependency-age.mjs [--days=N] [--closure=PATH]
  *         [--plugins=PATH] [--npm-lockfile=PATH] [--central=URL] [--registry=URL]
- *         [--first-party-registry=URL,URL,...]
+ *         [--first-party-registry=URL,URL,...] [--base-ref=REF] [--advisory-api=URL]
  *
  * Each flag also has an environment form, which is what the tests use:
  * EZCLASSIFY_DEPENDENCY_AGE_DAYS, _CLOSURE, _PLUGINS, _NPM_LOCKFILE, _CENTRAL,
- * _REGISTRY, _FIRST_PARTY_REGISTRIES, _OVERALL_TIMEOUT_MS and _RETRY_DELAY_MS.
+ * _REGISTRY, _FIRST_PARTY_REGISTRIES, _BASE_REF (the pull request's base commit;
+ * BASE_SHA is used when it is absent), _ADVISORY_API (the OSV endpoint),
+ * _OVERALL_TIMEOUT_MS and _RETRY_DELAY_MS.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -56,6 +73,8 @@ const LOOKUP_CONCURRENCY = 8;
 const DEFAULT_OVERALL_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_CENTRAL = 'https://repo1.maven.org/maven2';
 const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org';
+const DEFAULT_ADVISORY_API = 'https://api.osv.dev';
+const MAX_ADVISORY_PAGES = 10;
 const DEFAULT_FIRST_PARTY_REGISTRIES = ['https://npm.pkg.github.com'];
 const FIRST_PARTY_MAVEN_GROUP = 'com.ezclassify';
 const FIRST_PARTY_NPM_PREFIX = '@ezclassify/';
@@ -71,6 +90,8 @@ const FLAGS = {
   central: 'CENTRAL',
   registry: 'REGISTRY',
   'first-party-registry': 'FIRST_PARTY_REGISTRIES',
+  'base-ref': 'BASE_REF',
+  'advisory-api': 'ADVISORY_API',
 };
 
 function envInteger(name, fallback, allowZero = false) {
@@ -89,7 +110,8 @@ function parseOptions(argv) {
     if (!match || !(match[1] in FLAGS)) {
       throw new Error(
         `Unrecognized argument "${arg}". Usage: check-dependency-age.mjs [--days=N] [--closure=PATH] ` +
-          '[--plugins=PATH] [--npm-lockfile=PATH] [--central=URL] [--registry=URL] [--first-party-registry=URL,...]',
+          '[--plugins=PATH] [--npm-lockfile=PATH] [--central=URL] [--registry=URL] [--first-party-registry=URL,...] ' +
+          '[--base-ref=REF] [--advisory-api=URL]',
       );
     }
     flags[match[1]] = match[2];
@@ -114,6 +136,8 @@ function parseOptions(argv) {
     central: trimSlashes(pick('central') ?? DEFAULT_CENTRAL),
     registry: trimSlashes(pick('registry') ?? DEFAULT_NPM_REGISTRY),
     firstParty: new Set(firstParty),
+    advisoryApi: trimSlashes(pick('advisory-api') ?? DEFAULT_ADVISORY_API),
+    baseRef: pick('base-ref') || process.env.BASE_SHA || undefined,
   };
 }
 
@@ -162,7 +186,11 @@ function readMavenPlugins(path, found) {
 
 /** Third-party npm packages a lockfile would install, one entry per name@version. */
 function readNpmLockfile(path, options) {
-  const lock = JSON.parse(readFileSync(path, 'utf8'));
+  return parseNpmLockfile(readFileSync(path, 'utf8'), options);
+}
+
+function parseNpmLockfile(text, options) {
+  const lock = JSON.parse(text);
   const found = new Map();
   for (const [key, entry] of Object.entries(lock.packages ?? {})) {
     if (key === '' || entry.link === true || !key.includes('node_modules/')) continue;
@@ -183,7 +211,13 @@ function readNpmLockfile(path, options) {
     if (name.startsWith(FIRST_PARTY_NPM_PREFIX) && (entry.resolved === undefined || options.firstParty.has(registry))) {
       continue;
     }
-    found.set(`${name}@${entry.version}`, { kind: 'npm', name, version: entry.version, registry });
+    found.set(`${name}@${entry.version}`, {
+      kind: 'npm',
+      name,
+      version: entry.version,
+      registry,
+      integrity: entry.integrity,
+    });
   }
   return [...found.values()];
 }
@@ -196,7 +230,7 @@ const retryableStatus = (status) => status === 408 || status === 429 || status >
  * REQUEST_ATTEMPTS times. Retries stop as soon as the overall deadline fires.
  * Resolves to an ok response; anything else throws with `what` in the message.
  */
-async function request(url, { method, accept }, options, deadline, what) {
+async function request(url, { method, accept, body, source = 'registry', purpose = 'its publish date' }, options, deadline, what) {
   let failure;
   for (let attempt = 1; attempt <= REQUEST_ATTEMPTS; attempt += 1) {
     if (attempt > 1) {
@@ -210,16 +244,17 @@ async function request(url, { method, accept }, options, deadline, what) {
     try {
       response = await fetch(url, {
         method,
-        headers: { accept },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { accept, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         signal: AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), deadline]),
       });
     } catch (cause) {
-      failure = `Could not reach the registry to check ${what}: ${describe(cause)}`;
+      failure = `Could not reach the ${source} to check ${what}: ${describe(cause)}`;
       if (deadline.aborted) break;
       continue;
     }
     if (response.ok) return response;
-    failure = `Registry answered ${response.status} for ${what}; cannot confirm its publish date.`;
+    failure = `The ${source} answered ${response.status} for ${what}; cannot confirm ${purpose}.`;
     if (!retryableStatus(response.status)) break;
   }
   throw new Error(failure);
@@ -257,6 +292,109 @@ async function npmPublishTime(entry, options, deadline, cache) {
   const times = (await cache.get(key))?.time;
   const parsed = Date.parse(times?.[entry.version]);
   return Number.isNaN(parsed) ? null : parsed;
+}
+
+/**
+ * Ids of the advisories OSV records against one exact npm version, withdrawn
+ * ones left out. An answer that is not the documented shape throws, so a broken
+ * source can never read as "no advisories".
+ */
+async function advisoryIds(entry, version, options, deadline) {
+  const what = `advisories for ${entry.name}@${version}`;
+  const ids = new Set();
+  let pageToken;
+  for (let page = 0; page < MAX_ADVISORY_PAGES; page += 1) {
+    const response = await request(
+      `${options.advisoryApi}/v1/query`,
+      {
+        method: 'POST',
+        accept: 'application/json',
+        source: 'advisory source',
+        purpose: 'a security fix',
+        body: {
+          version,
+          package: { name: entry.name, ecosystem: 'npm' },
+          ...(pageToken === undefined ? {} : { page_token: pageToken }),
+        },
+      },
+      options,
+      deadline,
+      what,
+    );
+    let document;
+    try {
+      document = await response.json();
+    } catch {
+      throw new Error(`The advisory source sent unreadable JSON for ${what}.`);
+    }
+    const vulns = document?.vulns ?? [];
+    if (document === null || typeof document !== 'object' || !Array.isArray(vulns)) {
+      throw new Error(`The advisory source sent a malformed answer for ${what}.`);
+    }
+    for (const vuln of vulns) {
+      if (typeof vuln?.id !== 'string') {
+        throw new Error(`The advisory source sent an advisory without an id for ${what}.`);
+      }
+      if (vuln.withdrawn === undefined) ids.add(vuln.id);
+    }
+    pageToken = document.next_page_token;
+    if (typeof pageToken !== 'string' || pageToken === '') return ids;
+  }
+  throw new Error(`The advisory source sent more than ${MAX_ADVISORY_PAGES} pages for ${what}.`);
+}
+
+/**
+ * The npm lockfile as it was at the merge base of HEAD and the base ref, as
+ * `name -> Map(version -> integrity)`, or null when there is no base ref or the
+ * file cannot be read there.
+ */
+function readBaseVersions(options) {
+  if (!options.baseRef) return null;
+  try {
+    const git = (...args) =>
+      execFileSync('git', ['-C', dirname(options.npmLockfile), ...args], {
+        encoding: 'utf8',
+        timeout: REQUEST_TIMEOUT_MS,
+        maxBuffer: 256 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    const mergeBase = git('merge-base', 'HEAD', options.baseRef).trim();
+    const versions = new Map();
+    for (const entry of parseNpmLockfile(git('show', `${mergeBase}:./${basename(options.npmLockfile)}`), options)) {
+      if (!versions.has(entry.name)) versions.set(entry.name, new Map());
+      versions.get(entry.name).set(entry.version, entry.integrity ?? null);
+    }
+    return versions;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decides whether a young npm package is a security fix. Returns
+ * `{ replaced, cleared }` when it is, null when it is not, and `{ reason }` when
+ * the advisory source could not say.
+ */
+async function findSecurityFix(entry, current, base, options, deadline) {
+  const replaced = [...(base?.get(entry.name)?.keys() ?? [])].filter(
+    (version) => !current.get(entry.name)?.has(version),
+  );
+  if (replaced.length === 0) return null;
+  try {
+    const cleared = new Set();
+    for (const version of replaced) {
+      for (const id of await advisoryIds(entry, version, options, deadline)) cleared.add(id);
+    }
+    if (cleared.size === 0) return null;
+    if ((await advisoryIds(entry, entry.version, options, deadline)).size > 0) return null;
+    return { replaced, cleared: [...cleared].sort() };
+  } catch (cause) {
+    return {
+      reason: `the advisory source could not confirm a security fix: ${
+        deadline.aborted ? 'the run passed its time bound' : describe(cause)
+      }`,
+    };
+  }
 }
 
 function label(entry) {
@@ -303,16 +441,52 @@ async function main() {
 
   const violations = [];
   const unconfirmed = [];
+  const young = [];
   for (const entry of entries) {
     const time = published.get(entry) ?? null;
     if (time === null) {
       unconfirmed.push(entry);
     } else if (time > cutoff) {
-      violations.push({
+      young.push({
         entry,
         published: new Date(time).toISOString(),
         clears: new Date(time + options.days * MS_PER_DAY).toISOString(),
       });
+    }
+  }
+
+  // Only npm packages have a lockfile, and so a base, to compare against.
+  const fixUnconfirmed = [];
+  let securityFixes = 0;
+  let alreadyLocked = 0;
+  const base = young.some(({ entry }) => entry.kind === 'npm') ? readBaseVersions(options) : null;
+  const current = new Map();
+  for (const entry of entries) {
+    if (entry.kind !== 'npm') continue;
+    if (!current.has(entry.name)) current.set(entry.name, new Set());
+    current.get(entry.name).add(entry.version);
+  }
+  for (const violation of young) {
+    const { entry } = violation;
+    if (entry.kind !== 'npm') {
+      violations.push(violation);
+      continue;
+    }
+    const lockedId = base?.get(entry.name)?.get(entry.version);
+    if (lockedId !== undefined && lockedId !== null && lockedId === entry.integrity) {
+      alreadyLocked += 1;
+      continue;
+    }
+    const fix = await findSecurityFix(entry, current, base, options, overall.signal);
+    if (fix === null) {
+      violations.push(violation);
+    } else if (fix.reason !== undefined) {
+      fixUnconfirmed.push({ entry, reason: fix.reason });
+    } else {
+      securityFixes += 1;
+      console.log(
+        `Dependency quarantine security fix: ${label(entry)} replaces ${fix.replaced.join(', ')} and clears ${fix.cleared.join(', ')}.`,
+      );
     }
   }
 
@@ -328,13 +502,18 @@ async function main() {
     }
     console.error('Wait out the window, or pin an older version, before taking these in.');
   }
-  if (unconfirmed.length > 0 || violations.length > 0) {
+  for (const { entry, reason } of fixUnconfirmed) {
+    console.error(`Dependency quarantine: ${label(entry)}: ${reason}`);
+  }
+  if (unconfirmed.length > 0 || fixUnconfirmed.length > 0 || violations.length > 0) {
     process.exitCode = 1;
     return;
   }
-  console.log(
-    `Dependency quarantine passed: ${entries.length} third-party artifact(s) are all older than ${options.days} day(s).`,
-  );
+  const admitted =
+    securityFixes > 0 || alreadyLocked > 0
+      ? `: ${securityFixes} security fix(es) and ${alreadyLocked} already locked unchanged on the base, the rest older than ${options.days} day(s)`
+      : ` are all older than ${options.days} day(s)`;
+  console.log(`Dependency quarantine passed: ${entries.length} third-party artifact(s)${admitted}.`);
 }
 
 main().catch((error) => {
