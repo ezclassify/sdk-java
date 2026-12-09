@@ -211,10 +211,16 @@ class UnknownResponseEnumConformanceTest {
         new GuideDeterminationInput(
             List.of(
                 new GuideFindingDetermination(
-                    "f1", "sha256:doc", GuideFindingDecision.fromString("deferred"), "r", null)),
+                    "f1", GuideFindingDecision.fromString("deferred"), "r", null)),
             List.of());
 
-    ctx.document().audit("d", determinations, DocumentResponseProfile.fromString("everything"));
+    ctx.document()
+        .audit(
+            "d",
+            DocumentOptions.builder()
+                .determinations(determinations)
+                .responseProfile(DocumentResponseProfile.fromString("everything"))
+                .build());
 
     JsonObject sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
     assertEquals("everything", sent.get("responseProfile").getAsString());
@@ -242,12 +248,16 @@ class UnknownResponseEnumConformanceTest {
     EzClassifyContext ctx = connect();
     GuideDeterminationInput determinations =
         new GuideDeterminationInput(
-            List.of(
-                new GuideFindingDetermination(
-                    "f1", "sha256:doc", GuideFindingDecision.ACCEPTED, "r", null)),
+            List.of(new GuideFindingDetermination("f1", GuideFindingDecision.ACCEPTED, "r", null)),
             List.of());
 
-    ctx.document().audit("d", determinations, DocumentResponseProfile.SUMMARY);
+    ctx.document()
+        .audit(
+            "d",
+            DocumentOptions.builder()
+                .determinations(determinations)
+                .responseProfile(DocumentResponseProfile.SUMMARY)
+                .build());
 
     String body = stub.lastRequest().body();
     assertEquals(true, body.contains("\"decision\":\"accepted\""), body);

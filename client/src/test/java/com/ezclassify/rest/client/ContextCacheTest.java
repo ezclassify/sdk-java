@@ -39,23 +39,23 @@ class ContextCacheTest {
       "{\"resolution\":{\"contextId\":\"cache-test\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[]},\"result\":{\"level\":{\"suggestions\":[],\"warnings\":[]}}}";
   private static final Assertion LEVEL =
       new Assertion("level", "H", AssertionConfidence.CERTAIN, null, "user", null, null);
-  private static final String CUI_PREFIX = "/v1/ctx/us-gov-cui/20260720.0.0";
+  private static final String CUI_PREFIX = "/v1/ctx/ezclassify-cui/20260720.0.0";
   private static final String CUI_ENVELOPE =
-      "{\"resolution\":{\"contextId\":\"us-gov-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
+      "{\"resolution\":{\"contextId\":\"ezclassify-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
           + "\"result\":{\"valid\":true,\"rendered\":\"CUI\",\"inputWasValid\":true,"
           + "\"assertions\":[{\"categoryId\":\"cui_designator\",\"conceptId\":\"CUI\",\"confidence\":\"certain\","
           + "\"source\":\"parse\"}],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],\"proposedFixes\":[],"
           + "\"assessment\":{\"emitted\":[],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]},"
           + "\"renders\":{},\"notices\":[]}}";
   private static final String CUI_CONCEPT_ENVELOPE =
-      "{\"resolution\":{\"contextId\":\"us-gov-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
+      "{\"resolution\":{\"contextId\":\"ezclassify-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
           + "\"result\":{\"conceptId\":\"CUI\",\"categoryId\":\"cui_designator\",\"name\":\"CUI\","
           + "\"lines\":[\"CUI\"],\"rules\":[]}}";
   private static final String CUI_ACCESS_RULES =
       "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"cui-access\",\"version\":\"1.0.0\"},"
           + "\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},"
           + "\"access\":{\"kind\":\"access\",\"id\":\"cui-access\",\"version\":\"1.0.0\"},"
-          + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"us-gov-cui\",\"version\":\"20260720.0.0\"},"
+          + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"ezclassify-cui\",\"version\":\"20260720.0.0\"},"
           + "\"name\":\"CUI rule\",\"requirementText\":\"Agency staff only\",\"attributesNeeded\":[\"agency\"],"
           + "\"dependsOn\":[],\"overrides\":[]}]}";
 
@@ -95,7 +95,7 @@ class ContextCacheTest {
                 CUI_ENVELOPE),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         var first = context.scheme().process("CUI");
         assertEquals("CUI", first.result().assertions().get(0).conceptId());
         first.result().assertions().clear();
@@ -117,7 +117,7 @@ class ContextCacheTest {
                 CUI_CONCEPT_ENVELOPE),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         var first = context.scheme().describeConcept("CUI", "cui_designator");
         var later = context.scheme().describeConcept("CUI", "cui_designator");
         assertNotSame(first.result(), later.result());
@@ -138,7 +138,7 @@ class ContextCacheTest {
                 CUI_ACCESS_RULES),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         var first = context.access().rules();
         first.get(0).attributesNeeded().clear();
         var later = context.access().rules();
@@ -159,7 +159,7 @@ class ContextCacheTest {
                 "{\"marking\":\"CUI\"," + CUI_ACCESS_RULES.substring(1)),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         assertEquals("CUI rule", context.access().rules().get(0).name());
         assertEquals("CUI", context.access().marking());
         assertEquals(2, stub.requestCount());
@@ -178,7 +178,7 @@ class ContextCacheTest {
                 CUI_ACCESS_RULES),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        assertNull(client.context("us-gov-cui", "20260720.0.0").access().marking());
+        assertNull(client.context("ezclassify-cui", "20260720.0.0").access().marking());
       }
     }
   }
@@ -194,7 +194,7 @@ class ContextCacheTest {
                 "{\"marking\":7," + CUI_ACCESS_RULES.substring(1)),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         assertThrows(MalformedResponseException.class, () -> context.access().marking());
         stub.setResponse(
             CUI_PREFIX + "/access/rules", "{\"marking\":\"CUI\"," + CUI_ACCESS_RULES.substring(1));
@@ -216,7 +216,7 @@ class ContextCacheTest {
                 "{}"),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("us-gov-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
         assertThrows(
             EzClassifyClientException.class,
             () -> context.scheme().describeConcept("CUI", "cui_designator"));

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
+import com.ezclassify.rest.contract.GuideActor;
 import com.ezclassify.rest.contract.GuideDeterminationInput;
 import com.ezclassify.rest.contract.GuideFindingDecision;
 import com.ezclassify.rest.contract.GuideFindingDetermination;
@@ -64,12 +65,10 @@ class RequestSchemaConformanceTest {
       new GuideDeterminationInput(
           List.of(
               new GuideFindingDetermination(
-                  "finding-1",
-                  "sha256:abc",
-                  GuideFindingDecision.ACCEPTED,
-                  "Confirmed by analyst",
-                  null)),
+                  "finding-1", GuideFindingDecision.ACCEPTED, "Confirmed by analyst", null)),
           List.of());
+
+  private static final GuideActor ACTOR = new GuideActor("reviewer-1", "A. Reviewer");
 
   private static final ProcessingContext PART_OF =
       new ProcessingContext(ProcessingRole.PART, new ProcessingContext.PartOf("H//A", null));
@@ -290,7 +289,30 @@ class RequestSchemaConformanceTest {
         new Case(
             "document/audit",
             x ->
-                x.document().audit("document text", DETERMINATIONS, DocumentResponseProfile.FULL)));
+                x.document()
+                    .audit(
+                        "document text",
+                        DocumentOptions.builder()
+                            .determinations(DETERMINATIONS)
+                            .responseProfile(DocumentResponseProfile.FULL)
+                            .documentDate("2026-12-05")
+                            .actor(ACTOR)
+                            .build())));
+    c.put(
+        "document.decide",
+        new Case(
+            "document/decision",
+            x ->
+                x.document()
+                    .decide(
+                        "document text",
+                        DETERMINATIONS.findings().get(0),
+                        ACTOR,
+                        DocumentOptions.builder()
+                            .determinations(DETERMINATIONS)
+                            .responseProfile(DocumentResponseProfile.FULL)
+                            .documentDate("2026-12-05")
+                            .build())));
     return c;
   }
 

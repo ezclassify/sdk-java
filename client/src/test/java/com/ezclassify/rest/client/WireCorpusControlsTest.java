@@ -146,30 +146,6 @@ class WireCorpusControlsTest {
         () -> WireCorpus.load(Path.of("does-not-exist"), Path.of("does-not-exist")));
   }
 
-  @Test
-  void publicDocumentAuditStillOwnsItsOrdinaryStandardDefault() throws Exception {
-    // Build a recording from the existing endpoint's exact default request, never alter corpus
-    // cases.
-    var body = json("{\"text\":\"\",\"responseProfile\":\"standard\"}");
-    var error = json("{\"error\":\"empty document control\",\"code\":\"EMPTY_CONTROL\"}");
-    var c =
-        new WireCorpus.Case(
-            "public-audit-default-control",
-            "POST",
-            "/v1/ctx/c/v/document/audit",
-            body,
-            true,
-            json("{\"accept\":\"application/json\",\"content-type\":\"application/json\"}")
-                .getAsJsonObject(),
-            "none",
-            400,
-            error,
-            json("{\"content-type\":\"application/json\"}").getAsJsonObject());
-    // This id has no literal driver: invoke the public operation explicitly through the real
-    // socket.
-    WireCorpusTest.auditDefaultControl(c);
-  }
-
   private static WireCorpus.Case synthetic(String credential) {
     return new WireCorpus.Case(
         "synthetic",

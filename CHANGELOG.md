@@ -13,5 +13,6 @@ HTTP client and generated request and response models.
 ## [1.0.0]
 
 The first public release. The Java client for the EzClassify REST API: wire
-types and the HTTP client. It does not contain the EzClassify engine or
+types and the HTTP client, including recording a person's decision on a guide
+finding with `document().decide`. It does not contain the EzClassify engine or
 enterprise scheme content.

@@ -2,6 +2,9 @@ package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
+import com.ezclassify.rest.contract.GuideActor;
+import com.ezclassify.rest.contract.GuideDeterminationInput;
+import com.ezclassify.rest.contract.GuideFindingDetermination;
 import com.ezclassify.rest.contract.GuideRuleSelection;
 import com.ezclassify.rest.contract.ProcessingContext;
 import com.ezclassify.rest.contract.ProcessingRole;
@@ -28,7 +31,12 @@ final class WireCaseDrivers {
           Map.entry("ctx-describe.ok", Boundary.PUBLIC),
           Map.entry("ctx-describe.pinned", Boundary.PUBLIC),
           Map.entry("ctx-document-audit.ok", Boundary.PUBLIC),
-          Map.entry("ctx-document-audit.empty-text", Boundary.PRIVATE),
+          Map.entry("ctx-document-audit.guide-finding", Boundary.PUBLIC),
+          Map.entry("ctx-document-audit.guide-finding-provenance", Boundary.PUBLIC),
+          Map.entry("ctx-describe.record", Boundary.PUBLIC),
+          Map.entry("ctx-document-decision.accepted", Boundary.PUBLIC),
+          Map.entry("ctx-document-decision.unknown-finding", Boundary.PUBLIC),
+          Map.entry("ctx-document-audit.empty-text", Boundary.PUBLIC),
           Map.entry("ctx-describe.presets", Boundary.PUBLIC),
           Map.entry("ctx-describe.crosswalks", Boundary.PUBLIC),
           Map.entry("ctx-describe.marked", Boundary.PUBLIC),
@@ -166,9 +174,6 @@ final class WireCaseDrivers {
   /** Why each privately driven case cannot go through the public API. */
   static final Map<String, String> PRIVATE_REASONS =
       Map.ofEntries(
-          Map.entry(
-              "ctx-document-audit.empty-text",
-              "Literal request omits responseProfile; public audit intentionally supplies STANDARD."),
           Map.entry("ready.ok", NO_SDK_OPERATION),
           Map.entry("ctx-scheme-summary.not-modified", CONDITIONAL_READ),
           Map.entry("ctx-scheme-validate.both-sources", CLOSED_REQUEST),
@@ -327,11 +332,14 @@ final class WireCaseDrivers {
               ? ctx.crosswalk().translate(text(body, "crosswalkId"), facts(body))
               : ctx.crosswalk().translate(text(body, "crosswalkId"), text(body, "marking"));
       case "document/audit" ->
+          ctx.document().audit(text(body, "text"), documentOptions(body, true));
+      case "document/decision" ->
           ctx.document()
-              .audit(
+              .decide(
                   text(body, "text"),
-                  null,
-                  DocumentResponseProfile.fromWire(text(body, "responseProfile")));
+                  determination(body.getAsJsonObject("determination")),
+                  actor(body.getAsJsonObject("actor")),
+                  documentOptions(body, false));
       default -> throw new AssertionError("unowned public POST " + c.id());
     };
   }
@@ -430,6 +438,27 @@ final class WireCaseDrivers {
       selections.add(new GuideRuleSelection(text(selection, "guideId"), text(selection, "ruleId")));
     }
     return selections.toArray(GuideRuleSelection[]::new);
+  }
+
+  /** The document choices a recorded request carries, each only when it is recorded. */
+  private static DocumentOptions documentOptions(JsonObject body, boolean withActor) {
+    DocumentOptions.Builder options =
+        DocumentOptions.builder().documentDate(optional(body, "documentDate"));
+    if (body.has("responseProfile"))
+      options.responseProfile(DocumentResponseProfile.fromWire(text(body, "responseProfile")));
+    if (withActor && body.has("actor")) options.actor(actor(body.getAsJsonObject("actor")));
+    if (body.has("guideDeterminations"))
+      options.determinations(
+          WireJson.fromTree(body.get("guideDeterminations"), GuideDeterminationInput.class));
+    return options.build();
+  }
+
+  private static GuideActor actor(JsonObject actor) {
+    return WireJson.fromTree(actor, GuideActor.class);
+  }
+
+  private static GuideFindingDetermination determination(JsonObject decision) {
+    return WireJson.fromTree(decision, GuideFindingDetermination.class);
   }
 
   private static List<String> strings(JsonObject body, String name) {

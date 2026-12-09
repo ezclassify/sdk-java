@@ -474,6 +474,39 @@ final class OpenApiSchemas {
             errors.add(at + ": fewer than " + argument + " items");
           }
         }
+        case "minimum" -> {
+          if (value.isJsonPrimitive()
+              && value.getAsJsonPrimitive().isNumber()
+              && value.getAsBigDecimal().compareTo(argument.getAsBigDecimal()) < 0) {
+            errors.add(at + ": " + value + " is below " + argument);
+          }
+        }
+        case "minProperties", "maxProperties" -> {
+          if (value.isJsonObject()) {
+            int members = value.getAsJsonObject().size();
+            boolean minimum = keyword.equals("minProperties");
+            if (minimum ? members < argument.getAsInt() : members > argument.getAsInt()) {
+              errors.add(
+                  at + ": " + (minimum ? "fewer" : "more") + " than " + argument + " members");
+            }
+          }
+        }
+        case "minLength", "maxLength" -> {
+          if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+            String text = value.getAsString();
+            int length = text.codePointCount(0, text.length());
+            boolean minimum = keyword.equals("minLength");
+            if (minimum ? length < argument.getAsInt() : length > argument.getAsInt()) {
+              errors.add(
+                  at
+                      + ": "
+                      + (minimum ? "shorter" : "longer")
+                      + " than "
+                      + argument
+                      + " characters");
+            }
+          }
+        }
         case "pattern" -> {
           if (value.isJsonPrimitive()
               && value.getAsJsonPrimitive().isString()
