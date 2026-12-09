@@ -25,19 +25,44 @@
  * time the version was published there; Maven has no lockfile, the poms pin
  * every version, and these reports are the resolved set.
  *
- * The gate judges what a change brings into the tree. An npm package inside the
- * window that the base lockfile already holds, with the same version and the
- * same integrity, is not entering in this change and is admitted without a
- * query. An npm package inside the window is otherwise admitted when it is a
- * security fix for the version it replaces: the version the same lockfile locks
- * at the merge base of HEAD and the base ref. OSV is asked about the replaced
- * versions and the new one; the new version is admitted when the old ones carry
- * at least one advisory between them and it carries none. Withdrawn advisories
- * are ignored, and OSV is asked only about packages inside the window. A new
- * package, an unreadable base lockfile, a missing base ref or an advisory
- * source that cannot answer leaves the package refused. Maven artifacts have no
- * lockfile and so no base to compare against; one inside the window is always
- * refused.
+ * The gate judges what a change brings into the tree. A package inside the
+ * window that the base already holds, at the same version, is not entering in
+ * this change and is admitted without a query. For npm "holds" means the base
+ * lockfile has the same version with the same integrity. For Maven, whose
+ * published versions are immutable, it means a base pom.xml declares the same
+ * groupId:artifactId at the same version.
+ *
+ * A package inside the window is otherwise admitted when it is a security fix
+ * for the version it replaces: the version the base declares for that package,
+ * which for npm is the one the same lockfile locks and for Maven is the one
+ * the base commit's pom.xml files pin. OSV is asked about the replaced versions
+ * and the new one (ecosystems `npm` and `Maven`; Maven names are
+ * `groupId:artifactId`); the new version is admitted when the old ones carry at
+ * least one advisory between them and it carries none. Withdrawn advisories are
+ * ignored, and OSV is asked only about packages inside the window. A new
+ * package, an unreadable base, a missing base or an advisory source that cannot
+ * answer leaves the package refused, and a missing base is reported in one
+ * line.
+ *
+ * The Maven base is read from every pom.xml at the base commit: the direct
+ * dependencies and plugins declared there, plugin dependencies, and the
+ * dependencyManagement and pluginManagement sections, with `${property}`
+ * versions resolved from the `<properties>` of those poms. A transitive
+ * artifact no pom declares has no base entry and stays refused inside the
+ * window. Not covered: profiles are skipped, so a version a profile declares or
+ * overrides is not a base entry; imported BOMs, parent poms outside the
+ * repository and version ranges are not resolved, and a declaration whose
+ * version cannot be resolved from those poms is ignored.
+ *
+ * With no base ref given, the gate finds its base from the GitHub Actions
+ * environment. A pull request run fetches the tip of the branch
+ * `GITHUB_BASE_REF` names; a push run takes `before` from the event file at
+ * `GITHUB_EVENT_PATH` (an all-zero sha, a new branch, names no base) and
+ * fetches that commit when the checkout lacks it. Each fetch is `git fetch
+ * --no-tags --depth=1 origin` for that one ref or commit. A shallow clone
+ * cannot compute a merge base, so a discovered base is compared as its own tip.
+ * A given base ref keeps the merge base and falls back to the ref's tip when
+ * history cannot produce one.
  *
  * Lookups run a few at a time. Each request has a timeout, a request that fails
  * in a way that can pass on another try (no answer, 408, 429, 5xx) is retried a
@@ -294,13 +319,16 @@ async function npmPublishTime(entry, options, deadline, cache) {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+/** The name a base lists a package under: `groupId:artifactId` for Maven. */
+const packageName = (entry) => (entry.kind === 'maven' ? `${entry.group}:${entry.artifact}` : entry.name);
+
 /**
  * Ids of the advisories OSV records against one exact npm version, withdrawn
  * ones left out. An answer that is not the documented shape throws, so a broken
  * source can never read as "no advisories".
  */
 async function advisoryIds(entry, version, options, deadline) {
-  const what = `advisories for ${entry.name}@${version}`;
+  const what = `advisories for ${packageName(entry)}@${version}`;
   const ids = new Set();
   let pageToken;
   for (let page = 0; page < MAX_ADVISORY_PAGES; page += 1) {
@@ -313,7 +341,7 @@ async function advisoryIds(entry, version, options, deadline) {
         purpose: 'a security fix',
         body: {
           version,
-          package: { name: entry.name, ecosystem: 'npm' },
+          package: { name: packageName(entry), ecosystem: entry.kind === 'maven' ? 'Maven' : 'npm' },
           ...(pageToken === undefined ? {} : { page_token: pageToken }),
         },
       },
@@ -343,26 +371,127 @@ async function advisoryIds(entry, version, options, deadline) {
   throw new Error(`The advisory source sent more than ${MAX_ADVISORY_PAGES} pages for ${what}.`);
 }
 
+/** One git command in `directory`, with the request timeout; throws when git fails. */
+function git(directory, ...args) {
+  return execFileSync('git', ['-C', directory, ...args], {
+    encoding: 'utf8',
+    timeout: REQUEST_TIMEOUT_MS,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+}
+
 /**
- * The npm lockfile as it was at the merge base of HEAD and the base ref, as
- * `name -> Map(version -> integrity)`, or null when there is no base ref or the
- * file cannot be read there.
+ * The commit this run is compared against when no base was given, found from
+ * the GitHub Actions environment, or null. A pull request run names its target
+ * branch in `GITHUB_BASE_REF`; a push run carries the previous tip as `before`
+ * in the event file, which is all zeros for a new branch. The default shallow
+ * checkout holds neither commit, so it is fetched alone, at depth 1.
  */
-function readBaseVersions(options) {
-  if (!options.baseRef) return null;
+function discoverBaseCommit(directory) {
   try {
-    const git = (...args) =>
-      execFileSync('git', ['-C', dirname(options.npmLockfile), ...args], {
-        encoding: 'utf8',
-        timeout: REQUEST_TIMEOUT_MS,
-        maxBuffer: 256 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-    const mergeBase = git('merge-base', 'HEAD', options.baseRef).trim();
+    const branch = process.env.GITHUB_BASE_REF;
+    if (branch) {
+      git(directory, 'fetch', '--no-tags', '--depth=1', 'origin', branch);
+      return git(directory, 'rev-parse', 'FETCH_HEAD^{commit}').trim();
+    }
+    const eventPath = process.env.GITHUB_EVENT_PATH;
+    if (!eventPath) return null;
+    const before = JSON.parse(readFileSync(eventPath, 'utf8'))?.before;
+    if (typeof before !== 'string' || !/^[0-9a-f]{40,64}$/.test(before)) return null;
+    if (/^0+$/.test(before)) return null;
+    try {
+      git(directory, 'cat-file', '-e', `${before}^{commit}`);
+    } catch {
+      git(directory, 'fetch', '--no-tags', '--depth=1', 'origin', before);
+    }
+    return before;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The commit whose files are the base: for a given ref, the merge base with
+ * HEAD, or the ref's own tip when a shallow history has no merge base; with no
+ * ref, whatever `discoverBaseCommit` finds, compared as its tip because a
+ * shallow clone cannot compute a merge base. Null when there is none.
+ */
+function resolveBaseCommit(directory, baseRef) {
+  try {
+    if (!baseRef) return discoverBaseCommit(directory);
+    try {
+      return git(directory, 'merge-base', 'HEAD', baseRef).trim();
+    } catch {
+      return git(directory, 'rev-parse', `${baseRef}^{commit}`).trim();
+    }
+  } catch {
+    return null;
+  }
+}
+
+const addBase = (versions, name, version, id) => {
+  if (!versions.has(name)) versions.set(name, new Map());
+  versions.get(name).set(version, id);
+};
+
+/**
+ * The npm lockfile at the base commit, as `name -> Map(version -> integrity)`,
+ * or null when it cannot be read there.
+ */
+function readBaseNpm(commit, options) {
+  if (!commit) return null;
+  try {
     const versions = new Map();
-    for (const entry of parseNpmLockfile(git('show', `${mergeBase}:./${basename(options.npmLockfile)}`), options)) {
-      if (!versions.has(entry.name)) versions.set(entry.name, new Map());
-      versions.get(entry.name).set(entry.version, entry.integrity ?? null);
+    const text = git(dirname(options.npmLockfile), 'show', `${commit}:./${basename(options.npmLockfile)}`);
+    for (const entry of parseNpmLockfile(text, options)) addBase(versions, entry.name, entry.version, entry.integrity ?? null);
+    return versions;
+  } catch {
+    return null;
+  }
+}
+
+const withoutBlocks = (text, ...tags) =>
+  tags.reduce((rest, tag) => rest.replace(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, 'g'), ''), text);
+const tagValue = (text, tag) => new RegExp(`<${tag}>\\s*([^<]*?)\\s*</${tag}>`).exec(text)?.[1];
+
+/**
+ * Versions the pom.xml files at the base commit declare, as
+ * `groupId:artifactId -> Map(version -> null)`, or null when the poms cannot be
+ * read there. See the header for what is and is not covered.
+ */
+function readBaseMaven(commit, options) {
+  if (!commit) return null;
+  try {
+    const directory = dirname(options.npmLockfile);
+    const poms = git(directory, 'ls-tree', '-r', '--full-tree', '--name-only', commit)
+      .split('\n')
+      .filter((file) => /(^|\/)pom\.xml$/.test(file) && !file.includes('node_modules/'))
+      .map((file) => withoutBlocks(git(directory, 'show', `${commit}:${file}`).replace(/<!--[\s\S]*?-->/g, ''), 'profiles'));
+    if (poms.length === 0) return null;
+    const properties = new Map();
+    for (const pom of poms) {
+      const block = /<properties>([\s\S]*?)<\/properties>/.exec(pom)?.[1] ?? '';
+      for (const match of block.matchAll(/<([\w.-]+)>\s*([^<]*?)\s*<\/\1>/g)) properties.set(match[1], match[2]);
+    }
+    const resolve = (version) => {
+      const match = /^\$\{([\w.-]+)\}$/.exec(version ?? '');
+      return match ? properties.get(match[1]) : version;
+    };
+    const versions = new Map();
+    const declare = (block, defaultGroup) => {
+      const group = tagValue(block, 'groupId') ?? defaultGroup;
+      const artifact = tagValue(block, 'artifactId');
+      const version = resolve(tagValue(block, 'version'));
+      if (group && artifact && version && !version.includes('${')) addBase(versions, `${group}:${artifact}`, version, null);
+    };
+    for (const pom of poms) {
+      for (const match of pom.matchAll(/<plugin>([\s\S]*?)<\/plugin>/g)) {
+        declare(withoutBlocks(match[1], 'dependencies', 'executions', 'configuration'), 'org.apache.maven.plugins');
+      }
+      for (const match of pom.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
+        declare(withoutBlocks(match[1], 'exclusions'));
+      }
     }
     return versions;
   } catch {
@@ -371,14 +500,13 @@ function readBaseVersions(options) {
 }
 
 /**
- * Decides whether a young npm package is a security fix. Returns
+ * Decides whether a young package is a security fix. Returns
  * `{ replaced, cleared }` when it is, null when it is not, and `{ reason }` when
  * the advisory source could not say.
  */
 async function findSecurityFix(entry, current, base, options, deadline) {
-  const replaced = [...(base?.get(entry.name)?.keys() ?? [])].filter(
-    (version) => !current.get(entry.name)?.has(version),
-  );
+  const name = packageName(entry);
+  const replaced = [...(base?.get(name)?.keys() ?? [])].filter((version) => !current.get(name)?.has(version));
   if (replaced.length === 0) return null;
   try {
     const cleared = new Set();
@@ -455,29 +583,38 @@ async function main() {
     }
   }
 
-  // Only npm packages have a lockfile, and so a base, to compare against.
+  // Both kinds are compared with what the base declares: npm through its
+  // lockfile, Maven through the poms. See the header.
   const fixUnconfirmed = [];
   let securityFixes = 0;
   let alreadyLocked = 0;
-  const base = young.some(({ entry }) => entry.kind === 'npm') ? readBaseVersions(options) : null;
-  const current = new Map();
+  const baseCommit = young.length > 0 ? resolveBaseCommit(dirname(options.npmLockfile), options.baseRef) : null;
+  const bases = {
+    npm: young.some(({ entry }) => entry.kind === 'npm') ? readBaseNpm(baseCommit, options) : null,
+    maven: young.some(({ entry }) => entry.kind === 'maven') ? readBaseMaven(baseCommit, options) : null,
+  };
+  if (Object.keys(bases).some((kind) => bases[kind] === null && young.some(({ entry }) => entry.kind === kind))) {
+    console.error(
+      'Dependency quarantine: the base could not be read, so no security fix or unchanged version is admitted.',
+    );
+  }
+  const current = { npm: new Map(), maven: new Map() };
   for (const entry of entries) {
-    if (entry.kind !== 'npm') continue;
-    if (!current.has(entry.name)) current.set(entry.name, new Set());
-    current.get(entry.name).add(entry.version);
+    const versions = current[entry.kind];
+    const name = packageName(entry);
+    if (!versions.has(name)) versions.set(name, new Set());
+    versions.get(name).add(entry.version);
   }
   for (const violation of young) {
     const { entry } = violation;
-    if (entry.kind !== 'npm') {
-      violations.push(violation);
-      continue;
-    }
-    const lockedId = base?.get(entry.name)?.get(entry.version);
-    if (lockedId !== undefined && lockedId !== null && lockedId === entry.integrity) {
+    const base = bases[entry.kind];
+    const locked = base?.get(packageName(entry))?.get(entry.version);
+    // npm needs the same integrity too; a Maven version is immutable.
+    if (entry.kind === 'maven' ? locked !== undefined : locked != null && locked === entry.integrity) {
       alreadyLocked += 1;
       continue;
     }
-    const fix = await findSecurityFix(entry, current, base, options, overall.signal);
+    const fix = await findSecurityFix(entry, current[entry.kind], base, options, overall.signal);
     if (fix === null) {
       violations.push(violation);
     } else if (fix.reason !== undefined) {

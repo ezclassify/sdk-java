@@ -130,6 +130,8 @@ function run(
         EZCLASSIFY_DEPENDENCY_AGE_ADVISORY_API: base,
         EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: '',
         BASE_SHA: '',
+        GITHUB_BASE_REF: '',
+        GITHUB_EVENT_PATH: '',
         ...env,
       },
     });
@@ -367,12 +369,194 @@ describe('security fixes and unchanged versions inside the window', () => {
     assert.match(output, /swapped-pkg@1\.0\.1 published/);
   });
 
-  test('never admits a young Maven artifact, which has no base lockfile', async () => {
-    mavenTimes['org.example:fresh-maven:1.0'] = daysAgo(1);
-    const { status, output } = await run(['org.example:fresh-maven:1.0'], {
-      env: { EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: 'HEAD' },
+  // The Maven base is what the pom.xml files at the base commit declare.
+  const pom = ({ properties = '', dependencies = [], plugins = [], profile = '' } = {}) =>
+    `<project><properties>${properties}</properties>
+      <dependencyManagement><dependencies>${dependencies
+        .map(([g, a, v]) => `<dependency><groupId>${g}</groupId><artifactId>${a}</artifactId><version>${v}</version></dependency>`)
+        .join('')}</dependencies></dependencyManagement>
+      <build><pluginManagement><plugins>${plugins
+        .map(([a, v]) => `<plugin><artifactId>${a}</artifactId><version>${v}</version><executions><execution><configuration><version>9.9</version></configuration></execution></executions></plugin>`)
+        .join('')}</plugins></pluginManagement></build>
+      <profiles>${profile}</profiles></project>`;
+
+  // Runs the gate where the base commit's pom declares `basePom` and the closure holds `coords`.
+  function mavenRun(coords, basePom, { env = {}, plugins } = {}) {
+    for (const coord of coords) {
+      mavenTimes[coord] = coord.endsWith('.1') ? daysAgo(1) : daysAgo(90);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'java-age-git-'));
+    const git = (...args) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-C', dir, ...args], { stdio: 'ignore' });
+    git('init', '-q');
+    fs.writeFileSync(path.join(dir, 'package-lock.json'), lockText({}));
+    fs.mkdirSync(path.join(dir, 'client'));
+    for (const text of [basePom, '<project/>']) {
+      if (text !== null) fs.writeFileSync(path.join(dir, 'client', 'pom.xml'), text);
+      git('add', '-A');
+      git('commit', '-q', '--allow-empty', '-m', 'poms');
+    }
+    return run(coords, {
+      npm: path.join(dir, 'package-lock.json'),
+      plugins,
+      env: { EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: 'HEAD~1', ...env },
+    });
+  }
+  const young = ['org.example:old:2.0', 'org.example:lib:1.0.1'];
+  mavenTimes['org.example:old:2.0'] = daysAgo(30);
+
+  test('admits a young Maven version that clears an advisory on the version the base pom declares', async () => {
+    advisories['org.example:lib@1.0.0'] = [{ id: 'GHSA-mmmm-aaaa-vvvv' }];
+    const { status, output } = await mavenRun(young, pom({ dependencies: [['org.example', 'lib', '1.0.0']] }));
+    assert.equal(status, 0, output);
+    assert.match(output, /security fix: org\.example:lib:1\.0\.1 replaces 1\.0\.0 and clears GHSA-mmmm-aaaa-vvvv\./);
+  });
+
+  test('resolves a version property and a plugin that names no group', async () => {
+    advisories['org.example:pluglib@1.0.0'] = [{ id: 'GHSA-pppp-llll-uuuu' }];
+    advisories['org.apache.maven.plugins:maven-demo-plugin@1.0.0'] = [{ id: 'GHSA-gggg-gggg-gggg' }];
+    const base = pom({
+      properties: '<pluglib.version>1.0.0</pluglib.version>',
+      dependencies: [['org.example', 'pluglib', '${pluglib.version}']],
+      plugins: [['maven-demo-plugin', '1.0.0']],
+    });
+    const { status, output } = await mavenRun(
+      ['org.example:old:2.0', 'org.example:pluglib:1.0.1', 'org.apache.maven.plugins:maven-demo-plugin:1.0.1'],
+      base,
+    );
+    assert.equal(status, 0, output);
+    assert.match(output, /org\.example:pluglib:1\.0\.1 replaces 1\.0\.0/);
+    assert.match(output, /maven-demo-plugin:1\.0\.1 replaces 1\.0\.0 and clears GHSA-gggg-gggg-gggg/);
+  });
+
+  test('refuses a young Maven version when the version the base declares has no advisory', async () => {
+    const { status, output } = await mavenRun(
+      ['org.example:old:2.0', 'org.example:clean:1.0.1'],
+      pom({ dependencies: [['org.example', 'clean', '1.0.0']] }),
+    );
+    assert.equal(status, 1);
+    assert.match(output, /org\.example:clean:1\.0\.1 published/);
+  });
+
+  test('refuses a young Maven version that still has an advisory of its own', async () => {
+    advisories['org.example:stuck@1.0.0'] = [{ id: 'GHSA-ssss-tttt-uuuu' }];
+    advisories['org.example:stuck@1.0.1'] = [{ id: 'GHSA-ssss-tttt-uuuu' }];
+    const { status, output } = await mavenRun(
+      ['org.example:old:2.0', 'org.example:stuck:1.0.1'],
+      pom({ dependencies: [['org.example', 'stuck', '1.0.0']] }),
+    );
+    assert.equal(status, 1);
+    assert.doesNotMatch(output, /security fix:/);
+  });
+
+  test('refuses a young transitive Maven artifact that no base pom declares', async () => {
+    advisories['org.example:transitive@1.0.0'] = [{ id: 'GHSA-tttt-rrrr-aaaa' }];
+    const { status, output } = await mavenRun(
+      ['org.example:old:2.0', 'org.example:transitive:1.0.1'],
+      pom({ dependencies: [['org.example', 'other', '1.0.0']] }),
+    );
+    assert.equal(status, 1);
+    assert.match(output, /org\.example:transitive:1\.0\.1 published/);
+  });
+
+  test('refuses a Maven version only a profile declares at the base', async () => {
+    advisories['org.example:profiled@1.0.0'] = [{ id: 'GHSA-pppp-rrrr-oooo' }];
+    const profile = '<profile><dependencies><dependency><groupId>org.example</groupId><artifactId>profiled</artifactId><version>1.0.0</version></dependency></dependencies></profile>';
+    const { status, output } = await mavenRun(['org.example:old:2.0', 'org.example:profiled:1.0.1'], pom({ profile }));
+    assert.equal(status, 1);
+    assert.match(output, /org\.example:profiled:1\.0\.1 published/);
+  });
+
+  test('admits a young Maven version the base pom already declares, asking no advisory source', async () => {
+    const { status, output } = await mavenRun(young, pom({ dependencies: [['org.example', 'lib', '1.0.1']] }), {
+      env: { EZCLASSIFY_DEPENDENCY_AGE_ADVISORY_API: 'http://127.0.0.1:1' },
+    });
+    assert.equal(status, 0, output);
+    assert.match(output, /0 security fix\(es\) and 1 already locked unchanged on the base/);
+  });
+
+  test('refuses a young Maven version when the base poms cannot be read', async () => {
+    advisories['org.example:lib@1.0.0'] = [{ id: 'GHSA-mmmm-aaaa-vvvv' }];
+    const { status, output } = await mavenRun(young, pom({ dependencies: [['org.example', 'lib', '1.0.0']] }), {
+      env: { EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: 'no-such-ref' },
     });
     assert.equal(status, 1);
-    assert.match(output, /org\.example:fresh-maven:1\.0 published/);
+    assert.match(output, /the base could not be read/);
+    assert.match(output, /org\.example:lib:1\.0\.1 published/);
+  });
+
+  describe('base discovery from the CI environment', () => {
+    const git = (dir, ...args) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-C', dir, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+
+    // A shallow clone, as actions/checkout leaves one, whose origin has since gained a base
+    // commit (`main`) the clone does not hold. The clone's own commit locks `head`.
+    function shallowClone(baseText, headText) {
+      const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'java-age-origin-'));
+      git(origin, 'init', '-q', '-b', 'main');
+      git(origin, 'commit', '-q', '--allow-empty', '-m', 'initial');
+      const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'java-age-clone-'));
+      execFileSync('git', ['clone', '-q', '--depth=1', `file://${origin}`, clone]);
+      fs.writeFileSync(path.join(origin, 'package-lock.json'), baseText);
+      git(origin, 'add', '-A');
+      git(origin, 'commit', '-q', '-m', 'base');
+      fs.writeFileSync(path.join(clone, 'package-lock.json'), headText);
+      git(clone, 'add', '-A');
+      git(clone, 'commit', '-q', '-m', 'head');
+      return { file: path.join(clone, 'package-lock.json'), baseSha: git(origin, 'rev-parse', 'HEAD') };
+    }
+
+    const eventFile = (before) => {
+      const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'java-age-event-')), 'event.json');
+      fs.writeFileSync(file, JSON.stringify({ before }));
+      return file;
+    };
+
+    function clone(name) {
+      mavenTimes['org.example:old:2.0'] = daysAgo(30);
+      npmTimes[name] = { '1.0.0': new Date(daysAgo(90)).toISOString(), '1.0.1': new Date(daysAgo(1)).toISOString() };
+      advisories[`${name}@1.0.0`] = [{ id: 'GHSA-ci00-ci00-ci00' }];
+      return shallowClone(lockText(entry(name, '1.0.0')), lockText(entry(name, '1.0.1')));
+    }
+
+    test('fetches the pull request target branch named by GITHUB_BASE_REF', async () => {
+      const { file } = clone('pr-pkg');
+      const { status, output } = await run(['org.example:old:2.0'], { npm: file, env: { GITHUB_BASE_REF: 'main' } });
+      assert.equal(status, 0, output);
+      assert.match(output, /security fix: pr-pkg@1\.0\.1/);
+    });
+
+    test('fetches the commit the push event file names as before', async () => {
+      const { file, baseSha } = clone('push-pkg');
+      const { status, output } = await run(['org.example:old:2.0'], {
+        npm: file,
+        env: { GITHUB_EVENT_PATH: eventFile(baseSha) },
+      });
+      assert.equal(status, 0, output);
+      assert.match(output, /security fix: push-pkg@1\.0\.1/);
+    });
+
+    test('ignores an all-zero before and says the base could not be read', async () => {
+      const { file } = clone('zero-pkg');
+      const { status, output } = await run(['org.example:old:2.0'], {
+        npm: file,
+        env: { GITHUB_EVENT_PATH: eventFile('0'.repeat(40)) },
+      });
+      assert.equal(status, 1, output);
+      assert.match(output, /zero-pkg@1\.0\.1 published/);
+      assert.match(output, /the base could not be read/);
+    });
+
+    test('refuses when the base cannot be fetched', async () => {
+      const { file } = clone('nofetch-pkg');
+      const { status, output } = await run(['org.example:old:2.0'], { npm: file, env: { GITHUB_BASE_REF: 'no-such-branch' } });
+      assert.equal(status, 1, output);
+      assert.match(output, /nofetch-pkg@1\.0\.1 published/);
+      assert.match(output, /the base could not be read/);
+      assert.doesNotMatch(output, /security fix:/);
+    });
   });
 });
