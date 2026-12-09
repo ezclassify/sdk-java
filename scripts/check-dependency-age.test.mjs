@@ -386,6 +386,14 @@ describe('security fixes and unchanged versions inside the window', () => {
     }]));
   });
 
+  test('skips a GIT range and judges the SEMVER range beside it', async () => {
+    const record = osv('GHSA-aaaa-0000-bbbb', 'gitside-pkg', upTo('1.0.1'));
+    record.affected[0].ranges.push({ type: 'GIT', repo: 'https://example.test/r', events: [{ introduced: '0' }, { fixed: 'abcdef' }] });
+    const { status, output } = await fixScenario('gitside-pkg', [record]);
+    assert.equal(status, 0, output);
+    assert.match(output, /GHSA-aaaa-0000-bbbb fixed in 1\.0\.1/);
+  });
+
   test('refuses when one of two advisories lacks fix evidence', async () => {
     refusedWithoutFix(await fixScenario('half-pkg', [
       osv('GHSA-aaaa-3333-bbbb', 'half-pkg', upTo('1.0.1')),
@@ -615,6 +623,20 @@ describe('security fixes and unchanged versions inside the window', () => {
       const { status, output } = await ci(file, { before: baseSha });
       assert.equal(status, 0, output);
       assert.match(output, /security fix: push-pkg@1\.0\.1/);
+    });
+
+    test('admits nothing when a given base ref has no merge base with HEAD', async () => {
+      const { file, baseSha } = clone('nomerge-pkg');
+      const dir = path.dirname(file);
+      git(dir, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', baseSha);
+      git(dir, 'branch', 'unrelated-base', baseSha);
+      const { status, output } = await run(['org.example:old:2.0'], {
+        npm: file,
+        env: { EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: 'unrelated-base' },
+      });
+      assert.equal(status, 1, output);
+      assert.match(output, /base lockfile could not be read/);
+      assert.doesNotMatch(output, /security fix:/);
     });
 
     test('ignores the moving GITHUB_BASE_REF branch tip', async () => {

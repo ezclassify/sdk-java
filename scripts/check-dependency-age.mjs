@@ -39,9 +39,11 @@
  * advisory the `fixed` event that closes the interval holding the replaced
  * version must sit at or below the candidate, with the candidate outside every
  * range and `versions` list of every entry for this package. An open interval,
- * `last_affected`, `limit`, a GIT range, an unparseable event or a missing
- * `introduced` leaves the advisory unresolved and the package refused. The
- * candidate's own OSV query must return no advisory. A malformed answer, an
+ * `last_affected`, `limit`, an unparseable event or a missing `introduced` in a
+ * SEMVER or ECOSYSTEM range leaves the advisory unresolved and the package
+ * refused. Ranges of other types (GIT) carry commit hashes, give no evidence and
+ * are skipped; the advisory is judged on the SEMVER and ECOSYSTEM ranges beside
+ * them. The candidate's own OSV query must return no advisory. A malformed answer, an
  * unreachable source or more pages than the limit refuses with "could not
  * confirm a security fix". Each admission names the advisory ids and the fixed
  * version covering the candidate. A new package, an unreadable base or a base
@@ -55,8 +57,8 @@
  * file at `GITHUB_EVENT_PATH`: `pull_request.base.sha` for a pull request,
  * `before` for a push (an all-zero or malformed sha names no base). That exact
  * commit is compared, fetched alone with `git fetch --no-tags --depth=1 origin
- * <sha>` when the checkout lacks it. A given base ref keeps the merge base and
- * falls back to the ref's tip when history cannot produce one.
+ * <sha>` when the checkout lacks it. A given base ref is compared at its merge
+ * base with HEAD; when history cannot produce one there is no base.
  *
  * Lookups run a few at a time. Each request has a timeout, a request that fails
  * in a way that can pass on another try (no answer, 408, 429, 5xx) is retried a
@@ -562,17 +564,13 @@ function discoverBaseCommit(directory) {
 
 /**
  * The commit whose lockfile is the base: for a given ref, the merge base with
- * HEAD, or the ref's own tip when a shallow history has no merge base; with no
- * ref, the commit the CI event names, compared as itself. Null when there is none.
+ * HEAD; with no ref, the commit the CI event names, compared as itself. Null
+ * when there is none.
  */
 function resolveBaseCommit(directory, baseRef) {
   try {
     if (!baseRef) return discoverBaseCommit(directory);
-    try {
-      return git(directory, 'merge-base', 'HEAD', baseRef).trim();
-    } catch {
-      return git(directory, 'rev-parse', `${baseRef}^{commit}`).trim();
-    }
+    return git(directory, 'merge-base', 'HEAD', baseRef).trim();
   } catch {
     return null;
   }
