@@ -24,6 +24,8 @@ const npmTimes = {};
 const advisories = {};
 // OSV record endpoint stand-in: advisory id to its full record.
 const records = {};
+// Package names OSV was asked about, to prove it was not asked.
+const advisoryQueries = [];
 // Requests the stand-in has seen, by Maven "group:artifact:version".
 const mavenRequests = {};
 let server;
@@ -42,6 +44,7 @@ before(async () => {
       req.on('data', (chunk) => (text += chunk));
       req.on('end', () => {
         const { version, package: pkg } = JSON.parse(text);
+        advisoryQueries.push(pkg.name);
         const answer = (body) => {
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify(body));
@@ -312,13 +315,13 @@ describe('security fixes and unchanged versions inside the window', () => {
     run(['org.example:old:2.0'], { npm, env: { EZCLASSIFY_DEPENDENCY_AGE_BASE_REF: 'HEAD~1', ...env } });
 
   /** One package locked at 1.0.0 on the base and at `candidate` on the head, with `found` advisories on 1.0.0. */
-  function fixScenario(name, found, candidateAdvisories = CLEAN, candidate = '1.0.1') {
+  function fixScenario(name, found, candidateAdvisories = CLEAN, candidate = '1.0.1', env = {}) {
     mavenTimes['org.example:old:2.0'] = daysAgo(30);
     npmTimes[name] = { '1.0.0': new Date(daysAgo(90)).toISOString(), [candidate]: new Date(daysAgo(1)).toISOString() };
     advisories[`npm:${name}@1.0.0`] = found;
     advisories[`npm:${name}@${candidate}`] = candidateAdvisories;
     for (const record of found) records[record.id] = record;
-    return gate(repository(lockText(entry(name, '1.0.0', 'sha512-aa')), lockText(entry(name, candidate, 'sha512-bb'))));
+    return gate(repository(lockText(entry(name, '1.0.0', 'sha512-aa')), lockText(entry(name, candidate, 'sha512-bb'))), env);
   }
   /** The advisory is served id-only and its detailed record is `detail`. */
   function detailScenario(name, id, detail) {
@@ -392,6 +395,70 @@ describe('security fixes and unchanged versions inside the window', () => {
     const { status, output } = await fixScenario('gitside-pkg', [record]);
     assert.equal(status, 0, output);
     assert.match(output, /GHSA-aaaa-0000-bbbb fixed in 1\.0\.1/);
+  });
+
+  test('leaves a queried package with unresolved GIT-only evidence under the window', async () => {
+    const gitOnly = (name, id, affected = {}) => ({
+      id,
+      affected: [{
+        package: { name, ecosystem: 'npm' },
+        ranges: [{ type: 'GIT', repo: 'https://example.test/r.git', events: [{ introduced: '0' }, { fixed: 'abcdef0' }] }],
+        ...affected,
+      }],
+    });
+    refusedWithoutFix(await fixScenario('gitonly-pkg', [gitOnly('gitonly-pkg', 'GHSA-ffff-0001-aaaa')]));
+    // Even beside an advisory that proves a fix, an unresolved one for this package keeps the window.
+    refusedWithoutFix(await fixScenario('gitmix-pkg', [
+      osv('GHSA-ffff-0002-aaaa', 'gitmix-pkg', upTo('1.0.1')),
+      gitOnly('gitmix-pkg', 'GHSA-ffff-0003-aaaa'),
+    ]));
+    // A GIT-only entry whose list omits the replaced version does not apply, so a second
+    // advisory with explicit fixed-release evidence still admits the package.
+    const beside = await fixScenario('gitlist-pkg', [
+      gitOnly('gitlist-pkg', 'GHSA-ffff-0004-aaaa', { versions: ['0.9.0'] }),
+      osv('GHSA-ffff-0005-aaaa', 'gitlist-pkg', upTo('1.0.1')),
+    ]);
+    assert.equal(beside.status, 0, beside.output);
+    // The list names the replaced version, so it applies with no fix evidence.
+    refusedWithoutFix(await fixScenario('gitlisted-pkg', [gitOnly('gitlisted-pkg', 'GHSA-ffff-0006-aaaa', { versions: ['1.0.0'] })]));
+  });
+
+  test('lets a package-less or other-package supplemental GIT entry coexist with fixed-release evidence', async () => {
+    const record = osv('GHSA-ffff-0007-aaaa', 'supplement-pkg', upTo('1.0.1'));
+    record.affected.push({ ranges: [{ type: 'GIT', repo: 'https://example.test/r.git', events: [{ introduced: '0' }] }] });
+    record.affected.push({ package: { name: 'someone-else', ecosystem: 'npm' }, ranges: [{ type: 'GIT', events: [{ introduced: '0' }] }] });
+    const { status, output } = await fixScenario('supplement-pkg', [record]);
+    assert.equal(status, 0, output);
+    assert.match(output, /GHSA-ffff-0007-aaaa fixed in 1\.0\.1/);
+  });
+
+  test('compares explicit versions as semantic versions and refuses one it cannot read', async () => {
+    const withList = (name, id, versions) => osv(id, name, upTo('1.0.1'), { affected: { versions } });
+    // Build metadata does not distinguish versions: the candidate is listed as 1.0.1+meta.
+    refusedWithoutFix(await fixScenario('listed-pkg', [withList('listed-pkg', 'GHSA-ffff-0008-aaaa', ['1.0.0', '1.0.1+meta'])]));
+    // A list that names the replaced version only as 1.0.0+meta still contains it, with no fix.
+    refusedWithoutFix(await fixScenario('meta-pkg', [{
+      id: 'GHSA-ffff-0009-aaaa',
+      affected: [{ package: { name: 'meta-pkg', ecosystem: 'npm' }, versions: ['1.0.0+meta'] }],
+    }]));
+    // A value that is not semver cannot be compared.
+    refusedWithoutFix(await fixScenario('tag-pkg', [withList('tag-pkg', 'GHSA-ffff-0010-aaaa', ['v1.0.0'])]));
+    // Listing a different version leaves the fixed range as the evidence.
+    const result = await fixScenario('other-list-pkg', [withList('other-list-pkg', 'GHSA-ffff-0011-aaaa', ['0.5.0+x'])]);
+    assert.equal(result.status, 0, result.output);
+  });
+
+  test('asks OSV about an npm package only from the public npm origin', async () => {
+    const found = [osv('GHSA-ffff-0012-aaaa', 'origin-pkg', upTo('1.0.1'))];
+    // The artifacts come from the configured public registry: credited.
+    const admitted = await fixScenario('origin-pkg', found);
+    assert.equal(admitted.status, 0, admitted.output);
+    // The artifacts come from some other origin: ordinary window, and OSV is never asked.
+    advisoryQueries.length = 0;
+    const refused = await fixScenario('origin-pkg', found, CLEAN, '1.0.1', { EZCLASSIFY_DEPENDENCY_AGE_REGISTRY: 'http://127.0.0.1:9' });
+    assert.equal(refused.status, 1, refused.output);
+    assert.doesNotMatch(refused.output, /security fix:/);
+    assert.deepEqual(advisoryQueries.filter((name) => name === 'origin-pkg'), []);
   });
 
   test('refuses when one of two advisories lacks fix evidence', async () => {

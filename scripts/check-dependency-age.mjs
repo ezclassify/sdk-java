@@ -29,21 +29,30 @@
  * inside the window that the base lockfile already holds, with the same name,
  * version, registry origin and integrity, is not entering in this change and is
  * admitted without a query. An npm artifact inside the window is otherwise
- * admitted as a security fix, on affirmative evidence only. The replaced
- * versions are those the same lockfile held at the base from the same registry
- * and no longer holds. OSV is asked about each replaced version (records
+ * admitted as a security fix, on affirmative evidence only, and only when it
+ * comes from the public npm origin (the origin of `--registry`, default
+ * https://registry.npmjs.org; the first-party allowlist declares no mirror). An
+ * artifact from any other origin keeps the ordinary window and OSV is not asked
+ * about it. The replaced versions are those the same lockfile held at the base
+ * from the same registry and no longer holds. OSV is asked about each replaced version (records
  * without `affected` are completed from `GET /v1/vulns/{id}` and validated like
  * a query record; withdrawn ones are dropped). The candidate must have an
- * integrity and a semver version. At least one advisory must name exactly this
- * package and ecosystem and contain a replaced version, and for every such
+ * integrity and a semver version. At least one advisory must have an `affected`
+ * entry naming exactly this package and ecosystem that contains a replaced
+ * version (entries with no `package`, or for another package or ecosystem, are
+ * ignored), and for every such
  * advisory the `fixed` event that closes the interval holding the replaced
  * version must sit at or below the candidate, with the candidate outside every
- * range and `versions` list of every entry for this package. An open interval,
- * `last_affected`, `limit`, an unparseable event or a missing `introduced` in a
- * SEMVER or ECOSYSTEM range leaves the advisory unresolved and the package
- * refused. Ranges of other types (GIT) carry commit hashes, give no evidence and
- * are skipped; the advisory is judged on the SEMVER and ECOSYSTEM ranges beside
- * them. The candidate's own OSV query must return no advisory. A malformed answer, an
+ * range and `versions` list of every entry for this package. `versions` values
+ * are compared as semantic versions, so build metadata does not distinguish
+ * them. The advisory is unresolved and the package refused when an entry for
+ * this package has an open interval, `last_affected`, `limit`, an unparseable
+ * event, a missing `introduced` or a `versions` value that is not semver, when
+ * it has no SEMVER or ECOSYSTEM range and no `versions` list (GIT only), or when
+ * a `versions` list is the only evidence that the replaced version is affected.
+ * A GIT-only entry whose list omits the replaced version does not apply. Ranges
+ * of other types (GIT) carry commit hashes, give no evidence and are skipped
+ * beside a SEMVER or ECOSYSTEM range in the same entry. The candidate's own OSV query must return no advisory. A malformed answer, an
  * unreachable source or more pages than the limit refuses with "could not
  * confirm a security fix". Each admission names the advisory ids and the fixed
  * version covering the candidate. A new package, an unreadable base or a base
@@ -448,14 +457,25 @@ function judgeAdvisory(record, entry, replacedText, candidateText) {
     if (!isPlainObject(pkg) || pkg.name !== entry.name || pkg.ecosystem !== OSV_NPM) continue;
     if (affected.versions !== undefined && !Array.isArray(affected.versions)) return { kind: 'unproven' };
     if (affected.ranges !== undefined && !Array.isArray(affected.ranges)) return { kind: 'unproven' };
-    const listed = affected.versions ?? [];
-    if (listed.includes(candidateText)) return { kind: 'unproven' };
-    let contains = listed.includes(replacedText);
+    // `versions` values are compared as semantic versions, so build metadata
+    // does not distinguish them; a value that is not semver cannot be compared
+    // and leaves the advisory unresolved.
+    const listed = [];
+    for (const text of affected.versions ?? []) {
+      const version = parseSemver(text);
+      if (version === null) return { kind: 'unproven' };
+      listed.push(version);
+    }
+    const isListed = (version) => listed.some((item) => compareSemver(item, version) === 0);
+    if (isListed(candidate)) return { kind: 'unproven' };
+    let contains = isListed(replaced);
     let fixedFromRange = true;
     let intervals = false;
+    let evaluated = false;
     for (const range of affected.ranges ?? []) {
       if (!isPlainObject(range)) return { kind: 'unproven' };
       if (range.type !== 'SEMVER' && range.type !== 'ECOSYSTEM') continue;
+      evaluated = true;
       const events = parseRangeEvents(range.events);
       if (events === null) return { kind: 'unproven' };
       if (affectedByEvents(events, candidate)) return { kind: 'unproven' };
@@ -469,6 +489,9 @@ function judgeAdvisory(record, entry, replacedText, candidateText) {
         closing = end;
       }
     }
+    // An entry for this package with no range this gate can evaluate (GIT only)
+    // is settled by its `versions` list, or is unresolved without one.
+    if (!evaluated && affected.versions === undefined) return { kind: 'unproven' };
     if (!contains) continue;
     related = true;
     // A version list alone, or an interval that is open or closes late, is no fix.
@@ -628,6 +651,9 @@ async function judgeYoungEntry(entry, view, options, deadline) {
   const artifact = { id: entry.integrity, registry: entry.registry };
   if (!artifact.id) return null;
   if (holdsArtifact(view.base?.get(entry.name)?.get(entry.version), artifact)) return { unchanged: true };
+  // Advisories are credited only for the registry they describe, decided
+  // before OSV is asked.
+  if (artifact.registry !== new URL(options.registry).origin) return null;
   if (parseSemver(entry.version) === null || !view.base) return null;
   const replaced = [];
   for (const [version, records] of view.base.get(entry.name) ?? []) {
