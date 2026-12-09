@@ -25,44 +25,38 @@
  * time the version was published there; Maven has no lockfile, the poms pin
  * every version, and these reports are the resolved set.
  *
- * The gate judges what a change brings into the tree. A package inside the
- * window that the base already holds, at the same version, is not entering in
- * this change and is admitted without a query. For npm "holds" means the base
- * lockfile has the same version with the same integrity. For Maven, whose
- * published versions are immutable, it means a base pom.xml declares the same
- * groupId:artifactId at the same version.
+ * The gate judges what an npm change brings into the tree. An npm artifact
+ * inside the window that the base lockfile already holds, with the same name,
+ * version, registry origin and integrity, is not entering in this change and is
+ * admitted without a query. An npm artifact inside the window is otherwise
+ * admitted as a security fix, on affirmative evidence only. The replaced
+ * versions are those the same lockfile held at the base from the same registry
+ * and no longer holds. OSV is asked about each replaced version (records
+ * without `affected` are completed from `GET /v1/vulns/{id}` and validated like
+ * a query record; withdrawn ones are dropped). The candidate must have an
+ * integrity and a semver version. At least one advisory must name exactly this
+ * package and ecosystem and contain a replaced version, and for every such
+ * advisory the `fixed` event that closes the interval holding the replaced
+ * version must sit at or below the candidate, with the candidate outside every
+ * range and `versions` list of every entry for this package. An open interval,
+ * `last_affected`, `limit`, a GIT range, an unparseable event or a missing
+ * `introduced` leaves the advisory unresolved and the package refused. The
+ * candidate's own OSV query must return no advisory. A malformed answer, an
+ * unreachable source or more pages than the limit refuses with "could not
+ * confirm a security fix". Each admission names the advisory ids and the fixed
+ * version covering the candidate. A new package, an unreadable base or a base
+ * that cannot be found admits nothing, and a missing base is reported in one
+ * line. Versions are ordered by semantic versioning (`semver.mjs`).
  *
- * A package inside the window is otherwise admitted when it is a security fix
- * for the version it replaces: the version the base declares for that package,
- * which for npm is the one the same lockfile locks and for Maven is the one
- * the base commit's pom.xml files pin. OSV is asked about the replaced versions
- * and the new one (ecosystems `npm` and `Maven`; Maven names are
- * `groupId:artifactId`); the new version is admitted when the old ones carry at
- * least one advisory between them and it carries none. Withdrawn advisories are
- * ignored, and OSV is asked only about packages inside the window. A new
- * package, an unreadable base, a missing base or an advisory source that cannot
- * answer leaves the package refused, and a missing base is reported in one
- * line.
+ * Maven artifacts have no lockfile, so a base cannot be established for them:
+ * one inside the window is always refused.
  *
- * The Maven base is read from every pom.xml at the base commit: the direct
- * dependencies and plugins declared there, plugin dependencies, and the
- * dependencyManagement and pluginManagement sections, with `${property}`
- * versions resolved from the `<properties>` of those poms. A transitive
- * artifact no pom declares has no base entry and stays refused inside the
- * window. Not covered: profiles are skipped, so a version a profile declares or
- * overrides is not a base entry; imported BOMs, parent poms outside the
- * repository and version ranges are not resolved, and a declaration whose
- * version cannot be resolved from those poms is ignored.
- *
- * With no base ref given, the gate finds its base from the GitHub Actions
- * environment. A pull request run fetches the tip of the branch
- * `GITHUB_BASE_REF` names; a push run takes `before` from the event file at
- * `GITHUB_EVENT_PATH` (an all-zero sha, a new branch, names no base) and
- * fetches that commit when the checkout lacks it. Each fetch is `git fetch
- * --no-tags --depth=1 origin` for that one ref or commit. A shallow clone
- * cannot compute a merge base, so a discovered base is compared as its own tip.
- * A given base ref keeps the merge base and falls back to the ref's tip when
- * history cannot produce one.
+ * With no base ref given, the gate takes its base from the GitHub Actions event
+ * file at `GITHUB_EVENT_PATH`: `pull_request.base.sha` for a pull request,
+ * `before` for a push (an all-zero or malformed sha names no base). That exact
+ * commit is compared, fetched alone with `git fetch --no-tags --depth=1 origin
+ * <sha>` when the checkout lacks it. A given base ref keeps the merge base and
+ * falls back to the ref's tip when history cannot produce one.
  *
  * Lookups run a few at a time. Each request has a timeout, a request that fails
  * in a way that can pass on another try (no answer, 408, 429, 5xx) is retried a
@@ -79,8 +73,7 @@
  *
  * Each flag also has an environment form, which is what the tests use:
  * EZCLASSIFY_DEPENDENCY_AGE_DAYS, _CLOSURE, _PLUGINS, _NPM_LOCKFILE, _CENTRAL,
- * _REGISTRY, _FIRST_PARTY_REGISTRIES, _BASE_REF (the pull request's base commit;
- * BASE_SHA is used when it is absent), _ADVISORY_API (the OSV endpoint),
+ * _REGISTRY, _FIRST_PARTY_REGISTRIES, _BASE_REF (BASE_SHA is used when it is absent), _ADVISORY_API (the OSV endpoint),
  * _OVERALL_TIMEOUT_MS and _RETRY_DELAY_MS.
  */
 import { execFileSync } from 'node:child_process';
@@ -88,6 +81,8 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+
+import { compareSemver, parseSemver } from './semver.mjs';
 
 const DEFAULT_DAYS = 7;
 const MS_PER_DAY = 86_400_000;
@@ -209,7 +204,7 @@ function readMavenPlugins(path, found) {
   }
 }
 
-/** Third-party npm packages a lockfile would install, one entry per name@version. */
+/** Third-party npm packages a lockfile would install, one entry per artifact (name, version, registry origin and integrity). */
 function readNpmLockfile(path, options) {
   return parseNpmLockfile(readFileSync(path, 'utf8'), options);
 }
@@ -236,7 +231,7 @@ function parseNpmLockfile(text, options) {
     if (name.startsWith(FIRST_PARTY_NPM_PREFIX) && (entry.resolved === undefined || options.firstParty.has(registry))) {
       continue;
     }
-    found.set(`${name}@${entry.version}`, {
+    found.set(`${name}@${entry.version} ${registry} ${entry.integrity ?? ''}`, {
       kind: 'npm',
       name,
       version: entry.version,
@@ -319,56 +314,215 @@ async function npmPublishTime(entry, options, deadline, cache) {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-/** The name a base lists a package under: `groupId:artifactId` for Maven. */
-const packageName = (entry) => (entry.kind === 'maven' ? `${entry.group}:${entry.artifact}` : entry.name);
+/** OSV's name for the one ecosystem the gate admits early. */
+const OSV_NPM = 'npm';
+
+/** `affected`, when present, is a list of objects. */
+function validateAffected(record, malformed) {
+  if (record.affected !== undefined && (!Array.isArray(record.affected) || !record.affected.every(isPlainObject))) {
+    throw malformed(`${record.id} has a malformed affected list`);
+  }
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** True for a withdrawn record; a `withdrawn` that is not a string is malformed. */
+function isWithdrawn(record, malformed) {
+  if (record.withdrawn === undefined) return false;
+  if (typeof record.withdrawn !== 'string') throw malformed(`${record.id} has a malformed withdrawn time`);
+  return true;
+}
+
+/** One OSV JSON answer, read with the request timeout, retries and overall bound. */
+async function advisoryJson(url, body, what, options, deadline) {
+  const response = await request(
+    url,
+    {
+      method: body === undefined ? 'GET' : 'POST',
+      accept: 'application/json',
+      source: 'advisory source',
+      purpose: 'a security fix',
+      body,
+    },
+    options,
+    deadline,
+    what,
+  );
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`The advisory source sent unreadable JSON for ${what}.`);
+  }
+}
 
 /**
- * Ids of the advisories OSV records against one exact npm version, withdrawn
- * ones left out. An answer that is not the documented shape throws, so a broken
- * source can never read as "no advisories".
+ * Reads one OSV advisory list: the records OSV holds against one exact npm
+ * version, withdrawn ones left out. The answer is validated as the documented
+ * envelope, and anything else (a wrong shape, a malformed continuation token,
+ * more pages than MAX_ADVISORY_PAGES) throws, so a broken or partial source can
+ * never read as "no advisories". A record with no `affected` list is replaced by
+ * its `GET /v1/vulns/{id}` record when `complete` is set; that record needs the
+ * requested id, an `affected` list and its own withdrawal status.
  */
-async function advisoryIds(entry, version, options, deadline) {
-  const what = `advisories for ${packageName(entry)}@${version}`;
-  const ids = new Set();
+async function fetchAdvisories(entry, version, options, deadline, complete) {
+  const what = `advisories for ${entry.name}@${version}`;
+  const malformed = (detail) => new Error(`The advisory source sent a malformed answer for ${what}: ${detail}.`);
+  const records = [];
   let pageToken;
   for (let page = 0; page < MAX_ADVISORY_PAGES; page += 1) {
-    const response = await request(
+    const document = await advisoryJson(
       `${options.advisoryApi}/v1/query`,
       {
-        method: 'POST',
-        accept: 'application/json',
-        source: 'advisory source',
-        purpose: 'a security fix',
-        body: {
-          version,
-          package: { name: packageName(entry), ecosystem: entry.kind === 'maven' ? 'Maven' : 'npm' },
-          ...(pageToken === undefined ? {} : { page_token: pageToken }),
-        },
+        version,
+        package: { name: entry.name, ecosystem: OSV_NPM },
+        ...(pageToken === undefined ? {} : { page_token: pageToken }),
       },
+      what,
       options,
       deadline,
-      what,
     );
-    let document;
-    try {
-      document = await response.json();
-    } catch {
-      throw new Error(`The advisory source sent unreadable JSON for ${what}.`);
-    }
-    const vulns = document?.vulns ?? [];
-    if (document === null || typeof document !== 'object' || !Array.isArray(vulns)) {
-      throw new Error(`The advisory source sent a malformed answer for ${what}.`);
-    }
-    for (const vuln of vulns) {
-      if (typeof vuln?.id !== 'string') {
-        throw new Error(`The advisory source sent an advisory without an id for ${what}.`);
+    if (!isPlainObject(document)) throw malformed('the body is not an object');
+    if (document.vulns !== undefined && !Array.isArray(document.vulns)) throw malformed('vulns is not an array');
+    for (const vuln of document.vulns ?? []) {
+      if (!isPlainObject(vuln) || typeof vuln.id !== 'string' || vuln.id === '') {
+        throw malformed('an advisory has no string id');
       }
-      if (vuln.withdrawn === undefined) ids.add(vuln.id);
+      records.push(vuln);
     }
-    pageToken = document.next_page_token;
-    if (typeof pageToken !== 'string' || pageToken === '') return ids;
+    const token = document.next_page_token;
+    if (token === undefined) {
+      const active = [];
+      for (const record of records) {
+        if (isWithdrawn(record, malformed)) continue;
+        validateAffected(record, malformed);
+        if (record.affected !== undefined || !complete) {
+          active.push(record);
+          continue;
+        }
+        // The detailed record is validated as strictly as a query record, and
+        // its own withdrawal status decides.
+        const detail = await advisoryJson(
+          `${options.advisoryApi}/v1/vulns/${encodeURIComponent(record.id)}`,
+          undefined,
+          `advisory ${record.id}`,
+          options,
+          deadline,
+        );
+        if (!isPlainObject(detail) || detail.id !== record.id) throw malformed(`the record for ${record.id} is not that advisory`);
+        if (detail.affected === undefined) throw malformed(`${record.id} has no affected list`);
+        validateAffected(detail, malformed);
+        if (!isWithdrawn(detail, malformed)) active.push(detail);
+      }
+      return active;
+    }
+    if (typeof token !== 'string' || token === '') throw malformed('next_page_token is not a non-empty string');
+    pageToken = token;
   }
-  throw new Error(`The advisory source sent more than ${MAX_ADVISORY_PAGES} pages for ${what}.`);
+  throw new Error(`The advisory source sent more than ${MAX_ADVISORY_PAGES} pages for ${what}, so the list is incomplete.`);
+}
+
+/**
+ * What one complete advisory record says about a replaced version and the
+ * candidate that replaces it, for the package named by `entry`. Only `affected`
+ * entries that name exactly this package and ecosystem count. Returns
+ * `{ kind: 'unproven' }` when the record cannot be settled (a range this gate
+ * cannot evaluate, the candidate affected by any entry, or the replaced version
+ * affected without a `fixed` event that closes its own interval at or below the
+ * candidate), `{ kind: 'unrelated' }` when every matching entry evaluates and
+ * none contains the replaced version, and `{ kind: 'fixed', fixed }` otherwise,
+ * `fixed` being the greatest closing version of the intervals that contain the
+ * replaced version. A fix closing a different interval is not credited, a
+ * `versions` list gives no fix, and GIT ranges play no part.
+ */
+function judgeAdvisory(record, entry, replacedText, candidateText) {
+  const replaced = parseSemver(replacedText);
+  const candidate = parseSemver(candidateText);
+  let related = false;
+  let closing = null;
+  for (const affected of record.affected ?? []) {
+    const pkg = affected.package;
+    if (!isPlainObject(pkg) || pkg.name !== entry.name || pkg.ecosystem !== OSV_NPM) continue;
+    if (affected.versions !== undefined && !Array.isArray(affected.versions)) return { kind: 'unproven' };
+    if (affected.ranges !== undefined && !Array.isArray(affected.ranges)) return { kind: 'unproven' };
+    const listed = affected.versions ?? [];
+    if (listed.includes(candidateText)) return { kind: 'unproven' };
+    let contains = listed.includes(replacedText);
+    let fixedFromRange = true;
+    let intervals = false;
+    for (const range of affected.ranges ?? []) {
+      if (!isPlainObject(range)) return { kind: 'unproven' };
+      if (range.type !== 'SEMVER' && range.type !== 'ECOSYSTEM') continue;
+      const events = parseRangeEvents(range.events);
+      if (events === null) return { kind: 'unproven' };
+      if (affectedByEvents(events, candidate)) return { kind: 'unproven' };
+      if (!affectedByEvents(events, replaced)) continue;
+      contains = true;
+      intervals = true;
+      const end = intervalEnd(events, replaced);
+      if (end === null || end.kind !== 'fixed' || compareEvent(end.version, candidate) > 0) {
+        fixedFromRange = false;
+      } else if (closing === null || compareEvent(end.version, closing.version) > 0) {
+        closing = end;
+      }
+    }
+    if (!contains) continue;
+    related = true;
+    // A version list alone, or an interval that is open or closes late, is no fix.
+    if (!intervals || !fixedFromRange) return { kind: 'unproven' };
+  }
+  return related ? { kind: 'fixed', fixed: closing.text } : { kind: 'unrelated' };
+}
+
+/** The event that closes the interval of `events` containing `version`, or null. */
+function intervalEnd(events, version) {
+  return orderEvents(events).find((event) => compareEvent(event.version, version) > 0) ?? null;
+}
+
+function orderEvents(events) {
+  return [...events].sort((a, b) => compareEvent(a.version, b.version) || (a.kind === 'fixed') - (b.kind === 'fixed'));
+}
+
+/**
+ * Events of a SEMVER or ECOSYSTEM range as `{ kind, version, text }`, `version`
+ * being "ZERO" for `introduced: "0"`, or null when the range gives no usable
+ * evidence (anything but single-key `introduced` and `fixed` events,
+ * `last_affected`, `limit`, a version that is not semver, or no `introduced`).
+ */
+function parseRangeEvents(events) {
+  if (!Array.isArray(events)) return null;
+  const parsed = [];
+  for (const event of events) {
+    if (!isPlainObject(event)) return null;
+    const keys = Object.keys(event);
+    if (keys.length !== 1 || (keys[0] !== 'introduced' && keys[0] !== 'fixed')) return null;
+    const kind = keys[0];
+    const text = event[kind];
+    if (kind === 'introduced' && text === '0') {
+      parsed.push({ kind, version: 'ZERO', text });
+      continue;
+    }
+    const version = parseSemver(text);
+    if (version === null) return null;
+    parsed.push({ kind, version, text });
+  }
+  return parsed.some((event) => event.kind === 'introduced') ? parsed : null;
+}
+
+function compareEvent(a, b) {
+  if (a === 'ZERO' || b === 'ZERO') return (a === 'ZERO' ? 0 : 1) - (b === 'ZERO' ? 0 : 1);
+  return compareSemver(a, b);
+}
+
+/** OSV's range evaluation: affected from an `introduced`, clear from a `fixed`. */
+function affectedByEvents(events, version) {
+  let affected = false;
+  for (const event of orderEvents(events)) {
+    if (compareEvent(event.version, version) > 0) break;
+    affected = event.kind === 'introduced';
+  }
+  return affected;
 }
 
 /** One git command in `directory`, with the request timeout; throws when git fails. */
@@ -382,40 +536,34 @@ function git(directory, ...args) {
 }
 
 /**
- * The commit this run is compared against when no base was given, found from
- * the GitHub Actions environment, or null. A pull request run names its target
- * branch in `GITHUB_BASE_REF`; a push run carries the previous tip as `before`
- * in the event file, which is all zeros for a new branch. The default shallow
- * checkout holds neither commit, so it is fetched alone, at depth 1.
+ * The exact commit this run is compared against when no base was given, from
+ * the GitHub Actions event file, or null: `pull_request.base.sha` for a pull
+ * request, `before` for a push (all zeros for a new branch). The commit is
+ * fetched alone, at depth 1, when the shallow checkout lacks it.
  */
 function discoverBaseCommit(directory) {
   try {
-    const branch = process.env.GITHUB_BASE_REF;
-    if (branch) {
-      git(directory, 'fetch', '--no-tags', '--depth=1', 'origin', branch);
-      return git(directory, 'rev-parse', 'FETCH_HEAD^{commit}').trim();
-    }
     const eventPath = process.env.GITHUB_EVENT_PATH;
     if (!eventPath) return null;
-    const before = JSON.parse(readFileSync(eventPath, 'utf8'))?.before;
-    if (typeof before !== 'string' || !/^[0-9a-f]{40,64}$/.test(before)) return null;
-    if (/^0+$/.test(before)) return null;
+    const event = JSON.parse(readFileSync(eventPath, 'utf8'));
+    const sha = isPlainObject(event?.pull_request) ? event.pull_request.base?.sha : event?.before;
+    if (typeof sha !== 'string' || !/^[0-9a-f]{40,64}$/.test(sha) || /^0+$/.test(sha)) return null;
     try {
-      git(directory, 'cat-file', '-e', `${before}^{commit}`);
+      git(directory, 'cat-file', '-e', `${sha}^{commit}`);
     } catch {
-      git(directory, 'fetch', '--no-tags', '--depth=1', 'origin', before);
+      git(directory, 'fetch', '--no-tags', '--depth=1', 'origin', sha);
+      git(directory, 'cat-file', '-e', `${sha}^{commit}`);
     }
-    return before;
+    return sha;
   } catch {
     return null;
   }
 }
 
 /**
- * The commit whose files are the base: for a given ref, the merge base with
+ * The commit whose lockfile is the base: for a given ref, the merge base with
  * HEAD, or the ref's own tip when a shallow history has no merge base; with no
- * ref, whatever `discoverBaseCommit` finds, compared as its tip because a
- * shallow clone cannot compute a merge base. Null when there is none.
+ * ref, the commit the CI event names, compared as itself. Null when there is none.
  */
 function resolveBaseCommit(directory, baseRef) {
   try {
@@ -430,92 +578,81 @@ function resolveBaseCommit(directory, baseRef) {
   }
 }
 
-const addBase = (versions, name, version, id) => {
-  if (!versions.has(name)) versions.set(name, new Map());
-  versions.get(name).set(version, id);
-};
-
 /**
- * The npm lockfile at the base commit, as `name -> Map(version -> integrity)`,
- * or null when it cannot be read there.
+ * What an npm lockfile locks, as `name -> Map(version -> [{ id, registry }])`.
+ * Each record is one artifact: `id` is the integrity the lockfile records and
+ * `registry` the origin it comes from; one version can hold several.
  */
+function lockVersions(entries) {
+  const versions = new Map();
+  for (const { name, version, integrity, registry } of entries) {
+    if (!versions.has(name)) versions.set(name, new Map());
+    const byVersion = versions.get(name);
+    if (!byVersion.has(version)) byVersion.set(version, []);
+    byVersion.get(version).push({ id: integrity, registry });
+  }
+  return versions;
+}
+
+/** The npm lockfile at the base commit as `lockVersions` reads it, or null. */
 function readBaseNpm(commit, options) {
   if (!commit) return null;
   try {
-    const versions = new Map();
     const text = git(dirname(options.npmLockfile), 'show', `${commit}:./${basename(options.npmLockfile)}`);
-    for (const entry of parseNpmLockfile(text, options)) addBase(versions, entry.name, entry.version, entry.integrity ?? null);
-    return versions;
+    return lockVersions(parseNpmLockfile(text, options));
   } catch {
     return null;
   }
 }
 
-const withoutBlocks = (text, ...tags) =>
-  tags.reduce((rest, tag) => rest.replace(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, 'g'), ''), text);
-const tagValue = (text, tag) => new RegExp(`<${tag}>\\s*([^<]*?)\\s*</${tag}>`).exec(text)?.[1];
-
-/**
- * Versions the pom.xml files at the base commit declare, as
- * `groupId:artifactId -> Map(version -> null)`, or null when the poms cannot be
- * read there. See the header for what is and is not covered.
- */
-function readBaseMaven(commit, options) {
-  if (!commit) return null;
-  try {
-    const directory = dirname(options.npmLockfile);
-    const poms = git(directory, 'ls-tree', '-r', '--full-tree', '--name-only', commit)
-      .split('\n')
-      .filter((file) => /(^|\/)pom\.xml$/.test(file) && !file.includes('node_modules/'))
-      .map((file) => withoutBlocks(git(directory, 'show', `${commit}:${file}`).replace(/<!--[\s\S]*?-->/g, ''), 'profiles'));
-    if (poms.length === 0) return null;
-    const properties = new Map();
-    for (const pom of poms) {
-      const block = /<properties>([\s\S]*?)<\/properties>/.exec(pom)?.[1] ?? '';
-      for (const match of block.matchAll(/<([\w.-]+)>\s*([^<]*?)\s*<\/\1>/g)) properties.set(match[1], match[2]);
-    }
-    const resolve = (version) => {
-      const match = /^\$\{([\w.-]+)\}$/.exec(version ?? '');
-      return match ? properties.get(match[1]) : version;
-    };
-    const versions = new Map();
-    const declare = (block, defaultGroup) => {
-      const group = tagValue(block, 'groupId') ?? defaultGroup;
-      const artifact = tagValue(block, 'artifactId');
-      const version = resolve(tagValue(block, 'version'));
-      if (group && artifact && version && !version.includes('${')) addBase(versions, `${group}:${artifact}`, version, null);
-    };
-    for (const pom of poms) {
-      for (const match of pom.matchAll(/<plugin>([\s\S]*?)<\/plugin>/g)) {
-        declare(withoutBlocks(match[1], 'dependencies', 'executions', 'configuration'), 'org.apache.maven.plugins');
-      }
-      for (const match of pom.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
-        declare(withoutBlocks(match[1], 'exclusions'));
-      }
-    }
-    return versions;
-  } catch {
-    return null;
-  }
+/** True when `records` holds the artifact `{ id, registry }`. */
+function holdsArtifact(records, artifact) {
+  return (records ?? []).some((record) => record.id === artifact.id && record.registry === artifact.registry);
 }
 
 /**
- * Decides whether a young package is a security fix. Returns
- * `{ replaced, cleared }` when it is, null when it is not, and `{ reason }` when
- * the advisory source could not say.
+ * Decides whether an npm package inside the window is unchanged or a security
+ * fix, judged inside one lockfile and its own base on the artifact's full
+ * identity (name, version, registry origin and integrity). Returns
+ * `{ unchanged: true }` when the base holds that same artifact, `{ replaced,
+ * fixes }` (advisory id to the fixed version that closes the replaced
+ * version's interval and covers the candidate) for a security fix, null when it
+ * is neither, and `{ reason }` when the advisory source could not say.
+ *
+ * It is a security fix when, the replaced versions being the base's artifacts
+ * of this package from the candidate's registry that the lockfile no longer
+ * holds: the candidate has an integrity and a semver version; OSV has at least
+ * one active advisory that names this package and contains a replaced version;
+ * every such advisory settles as fixed (see judgeAdvisory); and OSV has no
+ * active advisory for the candidate.
  */
-async function findSecurityFix(entry, current, base, options, deadline) {
-  const name = packageName(entry);
-  const replaced = [...(base?.get(name)?.keys() ?? [])].filter((version) => !current.get(name)?.has(version));
-  if (replaced.length === 0) return null;
+async function judgeYoungEntry(entry, view, options, deadline) {
+  const artifact = { id: entry.integrity, registry: entry.registry };
+  if (!artifact.id) return null;
+  if (holdsArtifact(view.base?.get(entry.name)?.get(entry.version), artifact)) return { unchanged: true };
+  if (parseSemver(entry.version) === null || !view.base) return null;
+  const replaced = [];
+  for (const [version, records] of view.base.get(entry.name) ?? []) {
+    for (const record of records) {
+      if (record.registry !== artifact.registry || version === entry.version) continue;
+      if (holdsArtifact(view.current.get(entry.name)?.get(version), record)) continue;
+      if (!replaced.includes(version)) replaced.push(version);
+    }
+  }
+  if (replaced.length === 0 || replaced.some((version) => parseSemver(version) === null)) return null;
   try {
-    const cleared = new Set();
+    const fixes = new Map();
     for (const version of replaced) {
-      for (const id of await advisoryIds(entry, version, options, deadline)) cleared.add(id);
+      for (const record of await fetchAdvisories(entry, version, options, deadline, true)) {
+        const verdict = judgeAdvisory(record, entry, version, entry.version);
+        if (verdict.kind === 'unrelated') continue;
+        if (verdict.kind === 'unproven') return null;
+        fixes.set(record.id, verdict.fixed);
+      }
     }
-    if (cleared.size === 0) return null;
-    if ((await advisoryIds(entry, entry.version, options, deadline)).size > 0) return null;
-    return { replaced, cleared: [...cleared].sort() };
+    if (fixes.size === 0) return null;
+    if ((await fetchAdvisories(entry, entry.version, options, deadline, false)).length > 0) return null;
+    return { replaced, fixes };
   } catch (cause) {
     return {
       reason: `the advisory source could not confirm a security fix: ${
@@ -583,46 +720,35 @@ async function main() {
     }
   }
 
-  // Both kinds are compared with what the base declares: npm through its
-  // lockfile, Maven through the poms. See the header.
+  // Only npm packages have a lockfile, and so a base, to compare against. A
+  // Maven artifact has none: inside the window it is refused. See the header.
   const fixUnconfirmed = [];
   let securityFixes = 0;
   let alreadyLocked = 0;
-  const baseCommit = young.length > 0 ? resolveBaseCommit(dirname(options.npmLockfile), options.baseRef) : null;
-  const bases = {
-    npm: young.some(({ entry }) => entry.kind === 'npm') ? readBaseNpm(baseCommit, options) : null,
-    maven: young.some(({ entry }) => entry.kind === 'maven') ? readBaseMaven(baseCommit, options) : null,
-  };
-  if (Object.keys(bases).some((kind) => bases[kind] === null && young.some(({ entry }) => entry.kind === kind))) {
-    console.error(
-      'Dependency quarantine: the base could not be read, so no security fix or unchanged version is admitted.',
-    );
-  }
-  const current = { npm: new Map(), maven: new Map() };
-  for (const entry of entries) {
-    const versions = current[entry.kind];
-    const name = packageName(entry);
-    if (!versions.has(name)) versions.set(name, new Set());
-    versions.get(name).add(entry.version);
+  const youngNpm = young.filter(({ entry }) => entry.kind === 'npm');
+  const view = { current: lockVersions(entries.filter((entry) => entry.kind === 'npm')), base: null };
+  if (youngNpm.length > 0) {
+    view.base = readBaseNpm(resolveBaseCommit(dirname(options.npmLockfile), options.baseRef), options);
+    if (view.base === null) {
+      console.error(
+        'Dependency quarantine: the base lockfile could not be read, so no security fix or unchanged version is admitted.',
+      );
+    }
   }
   for (const violation of young) {
     const { entry } = violation;
-    const base = bases[entry.kind];
-    const locked = base?.get(packageName(entry))?.get(entry.version);
-    // npm needs the same integrity too; a Maven version is immutable.
-    if (entry.kind === 'maven' ? locked !== undefined : locked != null && locked === entry.integrity) {
-      alreadyLocked += 1;
-      continue;
-    }
-    const fix = await findSecurityFix(entry, current[entry.kind], base, options, overall.signal);
-    if (fix === null) {
+    const verdict = entry.kind === 'npm' ? await judgeYoungEntry(entry, view, options, overall.signal) : null;
+    if (verdict === null) {
       violations.push(violation);
-    } else if (fix.reason !== undefined) {
-      fixUnconfirmed.push({ entry, reason: fix.reason });
+    } else if (verdict.reason !== undefined) {
+      fixUnconfirmed.push({ entry, reason: verdict.reason });
+    } else if (verdict.unchanged) {
+      alreadyLocked += 1;
     } else {
       securityFixes += 1;
       console.log(
-        `Dependency quarantine security fix: ${label(entry)} replaces ${fix.replaced.join(', ')} and clears ${fix.cleared.join(', ')}.`,
+        `Dependency quarantine security fix: ${label(entry)} replaces ${verdict.replaced.join(', ')}; ` +
+          `${[...verdict.fixes].map(([id, fixed]) => `${id} fixed in ${fixed}`).join(', ')}.`,
       );
     }
   }
