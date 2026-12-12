@@ -17,7 +17,7 @@ import java.util.List;
  * Runnable demo for the EzClassify Java HTTP client.
  *
  * <p>This walks the reader's call (validate), the author's call (process, with its notices and
- * findings), a portion rollup (aggregate), picker options (suggest) and a guide scan against a
+ * findings), a marking rollup (aggregate), picker options (suggest) and a guide scan against a
  * running EzClassify REST API, using only the public {@link EzClassifyClient} API, so it doubles as
  * a copy-paste quickstart for the {@code client} artifact.
  *
@@ -137,16 +137,16 @@ public class ClientDemo {
             .forEach(n -> System.out.printf("    notice [%s]: %s%n", n.type().toWire(), n.text()));
       }
 
-      // 4. Aggregate two portion markings into a banner
-      section("4. Aggregate (portion rollup)");
-      List<String> portions =
+      // 4. Aggregate two markings
+      section("4. Aggregate (marking rollup)");
+      List<String> inputs =
           List.of(
               "INTERNAL//OAKWOOD/PINECREST//STUDENT TRANSPORTATION SERVICES//DO NOT FORWARD",
               "CONFIDENTIAL//FINANCIAL INFORMATION//OAKWOOD/PINECREST//REDACT BEFORE RELEASE");
-      AggregateResult agg = scheme.aggregate(portions).result();
+      AggregateResult agg = scheme.aggregate(inputs).result();
       System.out.printf(
-          "  aggregate(%d portions) -> %s  notices=%d%n",
-          portions.size(), agg.rendered(), agg.notices().size());
+          "  aggregate(%d inputs) -> %s  notices=%d%n",
+          inputs.size(), agg.rendered(), agg.notices().size());
 
       // 5. Suggest: the options a picker may offer for a marking with nothing chosen yet
       section("5. Suggest (picker options)");

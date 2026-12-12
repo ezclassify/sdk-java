@@ -54,8 +54,8 @@ nested `Value` enum (the declared values plus `UNKNOWN`) for `switch`, a
 lenient `fromString`, and a strict `fromWire`. It keeps the raw wire token, so
 a response token this build does not know decodes instead of failing, and
 `toWire()` sends it back unchanged. That round trip is load-bearing: assertion
-arrays are the engine's state transport, and the banner rollup feeds processed
-portions straight into aggregate. `WireJson` serves every contract enum from one
+arrays are the engine's state transport, and a rollup feeds processed
+markings straight into aggregate. `WireJson` serves every contract enum from one
 adapter factory. An enum token that is not a JSON string is a malformed response
 rather than an unknown value. Context projections also refuse a required
 token that is missing or null. `WireJson` refuses a contract record whose required boolean or number is
