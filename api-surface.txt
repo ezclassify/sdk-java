@@ -534,14 +534,41 @@ public final class com.ezclassify.rest.contract.AccessRuleResult extends java.la
   public static final java.lang.String JSON_FIELD_RULE_INDEX = "ruleIndex";
   public static final java.lang.String JSON_FIELD_SKIPPED = "skipped";
 }
+public final class com.ezclassify.rest.contract.AggregateExplanation extends java.lang.Record {
+  public com.ezclassify.rest.contract.AggregateExplanation(java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, java.lang.String, java.lang.String, java.lang.Integer);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public java.lang.Integer step();
+  public java.lang.String category();
+  public java.lang.String fallbackApplied();
+  public java.lang.String operation();
+  public java.lang.String pipelineId();
+  public java.lang.String reason();
+  public java.lang.String schemeId();
+  public java.util.List<java.lang.String> categories();
+  public java.util.List<java.lang.String> concepts();
+  public java.util.List<java.lang.String> intersection();
+  public static final java.lang.String JSON_FIELD_CATEGORIES = "categories";
+  public static final java.lang.String JSON_FIELD_CATEGORY = "category";
+  public static final java.lang.String JSON_FIELD_CONCEPTS = "concepts";
+  public static final java.lang.String JSON_FIELD_FALLBACK_APPLIED = "fallbackApplied";
+  public static final java.lang.String JSON_FIELD_INTERSECTION = "intersection";
+  public static final java.lang.String JSON_FIELD_OPERATION = "operation";
+  public static final java.lang.String JSON_FIELD_PIPELINE_ID = "pipelineId";
+  public static final java.lang.String JSON_FIELD_REASON = "reason";
+  public static final java.lang.String JSON_FIELD_SCHEME_ID = "schemeId";
+  public static final java.lang.String JSON_FIELD_STEP = "step";
+}
 public final class com.ezclassify.rest.contract.AggregateResult extends java.lang.Record {
   public boolean valid();
-  public com.ezclassify.rest.contract.AggregateResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, java.util.List<com.ezclassify.rest.contract.Fix>, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
+  public com.ezclassify.rest.contract.AggregateResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, java.util.List<com.ezclassify.rest.contract.Fix>, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
   public com.ezclassify.rest.contract.ConceptColor displayColor();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> assertions();
   public java.util.List<com.ezclassify.rest.contract.Change> appliedFixes();
   public java.util.List<com.ezclassify.rest.contract.CollectedNotice> notices();
@@ -552,6 +579,7 @@ public final class com.ezclassify.rest.contract.AggregateResult extends java.lan
   public static final java.lang.String JSON_FIELD_ASSERTIONS = "assertions";
   public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_ERRORS = "errors";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_NOTICES = "notices";
   public static final java.lang.String JSON_FIELD_PROPOSED_FIXES = "proposedFixes";
   public static final java.lang.String JSON_FIELD_RENDERED = "rendered";
@@ -788,11 +816,12 @@ public final class com.ezclassify.rest.contract.CharacterWindow extends java.lan
 }
 public final class com.ezclassify.rest.contract.CheckCoverageResult extends java.lang.Record {
   public boolean covered();
-  public com.ezclassify.rest.contract.CheckCoverageResult(boolean, java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.List<java.lang.String>, java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.List<java.lang.String>, java.lang.String, java.util.List<com.ezclassify.rest.contract.ValidationError>);
+  public com.ezclassify.rest.contract.CheckCoverageResult(java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, boolean, java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.List<java.lang.String>, java.util.List<com.ezclassify.rest.contract.Assertion>, java.util.List<java.lang.String>, java.lang.String, java.util.List<com.ezclassify.rest.contract.ValidationError>);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> excess();
   public java.util.List<com.ezclassify.rest.contract.Assertion> missing();
   public java.util.List<com.ezclassify.rest.contract.ValidationError> refusals();
@@ -801,6 +830,7 @@ public final class com.ezclassify.rest.contract.CheckCoverageResult extends java
   public static final java.lang.String JSON_FIELD_COVERED = "covered";
   public static final java.lang.String JSON_FIELD_EXCESS = "excess";
   public static final java.lang.String JSON_FIELD_EXCESS_LABELS = "excessLabels";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_MISSING = "missing";
   public static final java.lang.String JSON_FIELD_MISSING_LABELS = "missingLabels";
   public static final java.lang.String JSON_FIELD_REFUSALS = "refusals";
@@ -2046,12 +2076,13 @@ public final class com.ezclassify.rest.contract.EmbeddedMarkingStyleAutoInsert$V
   public static final com.ezclassify.rest.contract.EmbeddedMarkingStyleAutoInsert$Value UNKNOWN;
 }
 public final class com.ezclassify.rest.contract.EvaluationResult extends java.lang.Record {
-  public com.ezclassify.rest.contract.EvaluationResult(java.util.List<com.ezclassify.rest.contract.GuideRule>, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry>, java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry>, java.util.List<java.lang.String>, java.lang.String, java.util.List<com.ezclassify.rest.contract.GuideRule>);
+  public com.ezclassify.rest.contract.EvaluationResult(java.util.List<com.ezclassify.rest.contract.GuideRule>, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry>, java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry>, java.util.List<java.lang.String>, java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, java.lang.String, java.util.List<com.ezclassify.rest.contract.GuideRule>);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String aggregatedMarking();
   public java.lang.String guideId();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry> breakdown();
   public java.util.List<com.ezclassify.rest.contract.GuideBreakdownEntry> contributingBreakdown();
   public java.util.List<com.ezclassify.rest.contract.GuideRule> activeComputedRules();
@@ -2064,6 +2095,7 @@ public final class com.ezclassify.rest.contract.EvaluationResult extends java.la
   public static final java.lang.String JSON_FIELD_BREAKDOWN = "breakdown";
   public static final java.lang.String JSON_FIELD_CONTRIBUTING_BREAKDOWN = "contributingBreakdown";
   public static final java.lang.String JSON_FIELD_EFFECTIVE_MARKINGS = "effectiveMarkings";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_GUIDE_ID = "guideId";
   public static final java.lang.String JSON_FIELD_SELECTED_RULES = "selectedRules";
 }
@@ -2076,19 +2108,21 @@ public abstract class com.ezclassify.rest.contract.ExpandableStringEnum<V extend
   public final java.lang.String toWire();
 }
 public final class com.ezclassify.rest.contract.ExplanationTrace extends java.lang.Record {
-  public com.ezclassify.rest.contract.ExplanationTrace(java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.TraceEntry>, java.util.List<com.ezclassify.rest.contract.TraceRepair>, java.util.List<com.ezclassify.rest.contract.TraceValidationIssue>, java.util.List<com.ezclassify.rest.contract.TraceInference>, java.util.List<com.ezclassify.rest.contract.Assertion>, java.lang.String);
+  public com.ezclassify.rest.contract.ExplanationTrace(java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.TraceEntry>, java.util.List<com.ezclassify.rest.contract.TraceRepair>, java.util.List<com.ezclassify.rest.contract.TraceValidationIssue>, java.util.List<com.ezclassify.rest.contract.TraceInference>, java.util.List<com.ezclassify.rest.contract.Assertion>, java.lang.String);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String input();
   public java.lang.String rendered();
   public java.lang.String schemeId();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> finalAssertions();
   public java.util.List<com.ezclassify.rest.contract.TraceEntry> entries();
   public java.util.List<com.ezclassify.rest.contract.TraceInference> inferences();
   public java.util.List<com.ezclassify.rest.contract.TraceRepair> repairs();
   public java.util.List<com.ezclassify.rest.contract.TraceValidationIssue> validationErrors();
   public static final java.lang.String JSON_FIELD_ENTRIES = "entries";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_FINAL_ASSERTIONS = "finalAssertions";
   public static final java.lang.String JSON_FIELD_INFERENCES = "inferences";
   public static final java.lang.String JSON_FIELD_INPUT = "input";
@@ -2302,11 +2336,12 @@ public final class com.ezclassify.rest.contract.GuideCompiledDetail extends java
 public final class com.ezclassify.rest.contract.GuideCompiledResult extends java.lang.Record {
   public boolean valid();
   public com.ezclassify.rest.contract.GuideCompiledDetail detail();
-  public com.ezclassify.rest.contract.GuideCompiledResult(java.util.List<com.ezclassify.rest.contract.Assertion>, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.Warning>, java.util.List<com.ezclassify.rest.contract.RenderedSurface>, java.util.List<com.ezclassify.rest.contract.GuideBasis>, java.util.List<com.ezclassify.rest.contract.RuleReference>, java.util.List<com.ezclassify.rest.contract.GuideComputedRule>, java.util.List<com.ezclassify.rest.contract.RuleReference>, java.util.List<java.lang.String>, com.ezclassify.rest.contract.GuideCompiledDetail);
+  public com.ezclassify.rest.contract.GuideCompiledResult(java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, java.util.List<com.ezclassify.rest.contract.Assertion>, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.Warning>, java.util.List<com.ezclassify.rest.contract.RenderedSurface>, java.util.List<com.ezclassify.rest.contract.GuideBasis>, java.util.List<com.ezclassify.rest.contract.RuleReference>, java.util.List<com.ezclassify.rest.contract.GuideComputedRule>, java.util.List<com.ezclassify.rest.contract.RuleReference>, java.util.List<java.lang.String>, com.ezclassify.rest.contract.GuideCompiledDetail);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> assertions();
   public java.util.List<com.ezclassify.rest.contract.GuideBasis> basis();
   public java.util.List<com.ezclassify.rest.contract.GuideComputedRule> computedRules();
@@ -2322,6 +2357,7 @@ public final class com.ezclassify.rest.contract.GuideCompiledResult extends java
   public static final java.lang.String JSON_FIELD_DETAIL = "detail";
   public static final java.lang.String JSON_FIELD_DIRECT_RULES = "directRules";
   public static final java.lang.String JSON_FIELD_ERRORS = "errors";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_OVERRIDDEN_RULES = "overriddenRules";
   public static final java.lang.String JSON_FIELD_RENDERED = "rendered";
   public static final java.lang.String JSON_FIELD_SUPPORT_IDS = "supportIds";
@@ -3082,13 +3118,14 @@ public final class com.ezclassify.rest.contract.ProcessResult extends java.lang.
   public boolean inputWasValid();
   public boolean valid();
   public com.ezclassify.rest.contract.ConceptColor displayColor();
-  public com.ezclassify.rest.contract.ProcessResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, boolean, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, java.util.List<com.ezclassify.rest.contract.Fix>, com.ezclassify.rest.contract.RecognitionWithCorrections, java.lang.String, java.util.Map<java.lang.String, com.ezclassify.rest.contract.RenderResult>, java.util.Map<java.lang.String, com.ezclassify.rest.contract.SuggestResult>, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
+  public com.ezclassify.rest.contract.ProcessResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, boolean, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, java.util.List<com.ezclassify.rest.contract.Fix>, com.ezclassify.rest.contract.RecognitionWithCorrections, java.lang.String, java.util.Map<java.lang.String, com.ezclassify.rest.contract.RenderResult>, java.util.Map<java.lang.String, com.ezclassify.rest.contract.SuggestResult>, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
   public com.ezclassify.rest.contract.RecognitionWithCorrections recognition();
   public com.ezclassify.rest.contract.RenderAssessment assessment();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> assertions();
   public java.util.List<com.ezclassify.rest.contract.Change> appliedFixes();
   public java.util.List<com.ezclassify.rest.contract.CollectedNotice> notices();
@@ -3102,6 +3139,7 @@ public final class com.ezclassify.rest.contract.ProcessResult extends java.lang.
   public static final java.lang.String JSON_FIELD_ASSESSMENT = "assessment";
   public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_ERRORS = "errors";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_INPUT_WAS_VALID = "inputWasValid";
   public static final java.lang.String JSON_FIELD_NOTICES = "notices";
   public static final java.lang.String JSON_FIELD_PROPOSED_FIXES = "proposedFixes";
@@ -3920,11 +3958,12 @@ public final class com.ezclassify.rest.contract.ValidateResult extends java.lang
   public com.ezclassify.rest.contract.ConceptColor displayColor();
   public com.ezclassify.rest.contract.RecognitionResult recognition();
   public com.ezclassify.rest.contract.RenderAssessment assessment();
-  public com.ezclassify.rest.contract.ValidateResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, boolean, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, com.ezclassify.rest.contract.RecognitionResult, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
+  public com.ezclassify.rest.contract.ValidateResult(java.util.List<com.ezclassify.rest.contract.Change>, java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.AggregateExplanation>, boolean, java.util.List<com.ezclassify.rest.contract.CollectedNotice>, com.ezclassify.rest.contract.RecognitionResult, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.Warning>);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
+  public java.util.List<com.ezclassify.rest.contract.AggregateExplanation> explanations();
   public java.util.List<com.ezclassify.rest.contract.Assertion> assertions();
   public java.util.List<com.ezclassify.rest.contract.Change> appliedFixes();
   public java.util.List<com.ezclassify.rest.contract.CollectedNotice> notices();
@@ -3935,6 +3974,7 @@ public final class com.ezclassify.rest.contract.ValidateResult extends java.lang
   public static final java.lang.String JSON_FIELD_ASSESSMENT = "assessment";
   public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_ERRORS = "errors";
+  public static final java.lang.String JSON_FIELD_EXPLANATIONS = "explanations";
   public static final java.lang.String JSON_FIELD_INPUT_WAS_VALID = "inputWasValid";
   public static final java.lang.String JSON_FIELD_NOTICES = "notices";
   public static final java.lang.String JSON_FIELD_RECOGNITION = "recognition";
