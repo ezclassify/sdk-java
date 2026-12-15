@@ -156,7 +156,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                         <dependency>
                             <groupId>org.bouncycastle</groupId>
@@ -184,7 +184,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                         <dependency>
                             <groupId>io.airlift</groupId>
@@ -210,7 +210,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                         <dependency>
                             <groupId>io.airlift</groupId>
@@ -244,7 +244,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>exec-maven-plugin</artifactId>
-                    <version>3.7.0</version>
+                    <version>3.8.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -255,14 +255,14 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                     </dependencies>
                 </plugin>
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>build-helper-maven-plugin</artifactId>
-                    <version>3.8.0</version>
+                    <version>3.9.0</version>
                 </plugin>
                 <plugin>
                     <groupId>com.diffplug.spotless</groupId>
@@ -302,7 +302,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                     </dependencies>
                 </plugin>
@@ -315,7 +315,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                         <dependency>
                             <groupId>com.fasterxml.jackson.core</groupId>
@@ -325,7 +325,7 @@
                         <dependency>
                             <groupId>org.apache.httpcomponents.client5</groupId>
                             <artifactId>httpclient5</artifactId>
-                            <version>5.6.5</version>
+                            <version>5.6.6</version>
                         </dependency>
                     </dependencies>
                 </plugin>
@@ -339,7 +339,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                     </dependencies>
                 </plugin>
@@ -352,7 +352,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                     </dependencies>
                 </plugin>
@@ -389,7 +389,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>license-maven-plugin</artifactId>
-                    <version>2.10.0</version>
+                    <version>2.10.1</version>
                     <dependencies>
                         <dependency>
                             <groupId>io.airlift</groupId>
@@ -404,7 +404,7 @@
                         <dependency>
                             <groupId>org.codehaus.plexus</groupId>
                             <artifactId>plexus-utils</artifactId>
-                            <version>3.6.4</version>
+                            <version>3.7.0</version>
                         </dependency>
                         <dependency>
                             <groupId>org.freemarker</groupId>
