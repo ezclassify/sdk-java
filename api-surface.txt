@@ -1908,12 +1908,14 @@ public final class com.ezclassify.rest.contract.DocumentGuideAssessment extends 
 public final class com.ezclassify.rest.contract.DocumentMarkingRequirements extends java.lang.Record {
   public boolean part();
   public boolean whole();
-  public com.ezclassify.rest.contract.DocumentMarkingRequirements(boolean, boolean);
+  public com.ezclassify.rest.contract.DocumentMarkingRequirements(java.util.List<java.lang.String>, boolean, boolean);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
+  public java.util.List<java.lang.String> wholeCategories();
   public static final java.lang.String JSON_FIELD_PART = "part";
   public static final java.lang.String JSON_FIELD_WHOLE = "whole";
+  public static final java.lang.String JSON_FIELD_WHOLE_CATEGORIES = "wholeCategories";
 }
 public final class com.ezclassify.rest.contract.DocumentOverallVerdict extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.DocumentOverallVerdict$Value> {
   public static com.ezclassify.rest.contract.DocumentOverallVerdict fromString(java.lang.String);
@@ -2028,7 +2030,7 @@ public final class com.ezclassify.rest.contract.DocumentUnmarkedSpan extends jav
   public static final java.lang.String JSON_FIELD_TEXT = "text";
 }
 public final class com.ezclassify.rest.contract.DocumentWholeOccurrence extends java.lang.Record {
-  public com.ezclassify.rest.contract.DocumentWholeOccurrence(java.lang.String, int, int, java.lang.String);
+  public com.ezclassify.rest.contract.DocumentWholeOccurrence(java.util.List<com.ezclassify.rest.contract.DocumentWholeSurface>, java.lang.String, int, int, java.lang.String);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -2036,10 +2038,28 @@ public final class com.ezclassify.rest.contract.DocumentWholeOccurrence extends 
   public int start();
   public java.lang.String marking();
   public java.lang.String offsetEncoding();
+  public java.util.List<com.ezclassify.rest.contract.DocumentWholeSurface> surfaces();
   public static final java.lang.String JSON_FIELD_END = "end";
   public static final java.lang.String JSON_FIELD_MARKING = "marking";
   public static final java.lang.String JSON_FIELD_OFFSET_ENCODING = "offsetEncoding";
   public static final java.lang.String JSON_FIELD_START = "start";
+  public static final java.lang.String JSON_FIELD_SURFACES = "surfaces";
+}
+public final class com.ezclassify.rest.contract.DocumentWholeSurface extends java.lang.Record {
+  public com.ezclassify.rest.contract.DocumentWholeSurface(java.lang.String, java.lang.String, int, int, java.lang.String);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public int end();
+  public int start();
+  public java.lang.String marking();
+  public java.lang.String offsetEncoding();
+  public java.lang.String surface();
+  public static final java.lang.String JSON_FIELD_END = "end";
+  public static final java.lang.String JSON_FIELD_MARKING = "marking";
+  public static final java.lang.String JSON_FIELD_OFFSET_ENCODING = "offsetEncoding";
+  public static final java.lang.String JSON_FIELD_START = "start";
+  public static final java.lang.String JSON_FIELD_SURFACE = "surface";
 }
 public final class com.ezclassify.rest.contract.EachAffix extends java.lang.Record {
   public com.ezclassify.rest.contract.EachAffix(java.lang.String, java.lang.String);
