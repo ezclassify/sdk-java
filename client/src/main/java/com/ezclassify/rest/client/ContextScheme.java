@@ -158,6 +158,7 @@ public final class ContextScheme {
     List<String> parts = options.parts();
     List<String> outputs = options.outputs();
     List<String> suggestFor = options.suggestFor();
+    List<String> conditions = options.evaluateConditions();
 
     Args.required(input, "input");
     JsonObject body = new JsonObject();
@@ -169,6 +170,7 @@ public final class ContextScheme {
     if (context != null) Json.put(body, "context", WireJson.toTree(context));
     if (parts != null) Json.put(body, "parts", Json.stringArray(parts));
     if (outputs != null) Json.put(body, "outputs", Json.stringArray(outputs));
+    if (conditions != null) Json.put(body, "evaluateConditions", Json.stringArray(conditions));
     if (suggestFor != null) Json.put(body, "suggestFor", Json.stringArray(suggestFor));
     return ContextJson.project(
         ctx.postResult(

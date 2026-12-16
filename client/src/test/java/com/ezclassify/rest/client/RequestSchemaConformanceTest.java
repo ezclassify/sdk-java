@@ -102,6 +102,7 @@ class RequestSchemaConformanceTest {
                             .context(PART_OF)
                             .parts(PARTS)
                             .outputs(List.of("banner", "portion"))
+                            .evaluateConditions(List.of("when-restricted"))
                             .suggestFor(List.of("level"))
                             .build())));
     c.put(
