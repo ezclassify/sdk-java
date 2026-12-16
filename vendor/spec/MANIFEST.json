@@ -3,19 +3,19 @@
   "openapiSha256": "376b0ba3b0469561d1fcb1c48895f3bd814df0e15bee7f73e18da1a111f4d641",
   "specBundleSha256": "4950fee5690b02c449d23750d71c306ebadab96b6ee38a37edaf51dcf1f88d00",
   "specDigest": "e3bc2061935c76deab4005ed230cd2c25a477cf84fbaa0aff7c8e111c15ffd29",
-  "contractsSha": "27a11d202e2a9ebd64715e75c3ff456b9de40a7c",
+  "contractsSha": "133cdc116d487b8b31c9ff34591bc9b2e5f79491",
   "sourcePackages": {
     "@ezclassify/openapi": "1.0.0-dev.30",
     "@ezclassify/schemas": "1.0.0-dev.30",
     "@ezclassify/conformance": "1.0.0-dev.30"
   },
-  "generatedAt": "2026-12-16T12:51:49.000Z",
+  "generatedAt": "2026-12-16T17:20:31.000Z",
   "generators": {
     "java": {
       "binary": "node",
       "script": "client/scripts/gen.mjs",
       "version": "node",
-      "sha256": "edfbc92dcdcc1dc8c485252cd4ea36c587c65db5a7284bc2f6f9752b47788a28",
+      "sha256": "9e6695be8e23e03c3432c7dda48780ebedbdd2409947f64357d8a415062686cf",
       "additionalInputs": [
         {
           "path": "tools/package.json",
