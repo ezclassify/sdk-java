@@ -173,9 +173,11 @@ function responseShape(schemas, schema) {
   }
   const types = [].concat(schema.type ?? []);
   if (types.includes('array')) {
-    // A null item would read as a missing one, so the table cannot carry nullable items yet.
-    if (isNullable(schemas, schema.items)) throw new Error('[gen] nullable array items have no response shape');
-    return { arr: responseShape(schemas, schema.items) };
+    // Scalar lists retain null entries through boxed element types. Container
+    // entries still require a non-null node for the nested shape walk.
+    const arr = responseShape(schemas, schema.items);
+    if (arr !== null && isNullable(schemas, schema.items)) throw new Error('[gen] nullable container items have no response shape');
+    return { arr };
   }
   if (types.includes('object') || schema.properties) {
     if (isScalarSchema(schemas, schema, new Set())) return null;
@@ -523,6 +525,9 @@ function mapType(propSchema, required, seen = new Set()) {
     return resolveRef(propSchema.$ref, seen);
   }
 
+  if (Array.isArray(propSchema.type) && propSchema.type.length === 2 && propSchema.type.includes('null')) {
+    return mapType({ ...propSchema, type: propSchema.type.find((type) => type !== 'null') }, false, seen);
+  }
   switch (propSchema.type) {
     case 'string':
       return 'String';
