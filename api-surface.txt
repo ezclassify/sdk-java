@@ -3577,7 +3577,7 @@ public final class com.ezclassify.rest.contract.ScanResponseBody extends java.la
 public final class com.ezclassify.rest.contract.ScanResult extends java.lang.Record {
   public boolean wrapped();
   public com.ezclassify.rest.contract.ProcessingRole role();
-  public com.ezclassify.rest.contract.ScanResult(int, java.lang.String, java.lang.String, com.ezclassify.rest.contract.ValidateResult, com.ezclassify.rest.contract.ProcessingRole, int, java.lang.String, boolean);
+  public com.ezclassify.rest.contract.ScanResult(int, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.Fix>, com.ezclassify.rest.contract.ValidateResult, com.ezclassify.rest.contract.ProcessingRole, int, java.lang.String, boolean);
   public com.ezclassify.rest.contract.ValidateResult result();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
@@ -3587,9 +3587,11 @@ public final class com.ezclassify.rest.contract.ScanResult extends java.lang.Rec
   public java.lang.String inner();
   public java.lang.String marking();
   public java.lang.String type();
+  public java.util.List<com.ezclassify.rest.contract.Fix> proposedFixes();
   public static final java.lang.String JSON_FIELD_END = "end";
   public static final java.lang.String JSON_FIELD_INNER = "inner";
   public static final java.lang.String JSON_FIELD_MARKING = "marking";
+  public static final java.lang.String JSON_FIELD_PROPOSED_FIXES = "proposedFixes";
   public static final java.lang.String JSON_FIELD_RESULT = "result";
   public static final java.lang.String JSON_FIELD_ROLE = "role";
   public static final java.lang.String JSON_FIELD_START = "start";
@@ -3855,7 +3857,7 @@ public final class com.ezclassify.rest.contract.TraceValidationIssue extends jav
 }
 public final class com.ezclassify.rest.contract.UnreadMark extends java.lang.Record {
   public boolean leading();
-  public com.ezclassify.rest.contract.UnreadMark(int, java.lang.String, boolean, int, java.lang.String);
+  public com.ezclassify.rest.contract.UnreadMark(int, java.lang.String, boolean, java.util.List<com.ezclassify.rest.contract.Fix>, int, java.lang.String);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -3863,9 +3865,11 @@ public final class com.ezclassify.rest.contract.UnreadMark extends java.lang.Rec
   public int start();
   public java.lang.String inner();
   public java.lang.String text();
+  public java.util.List<com.ezclassify.rest.contract.Fix> proposedFixes();
   public static final java.lang.String JSON_FIELD_END = "end";
   public static final java.lang.String JSON_FIELD_INNER = "inner";
   public static final java.lang.String JSON_FIELD_LEADING = "leading";
+  public static final java.lang.String JSON_FIELD_PROPOSED_FIXES = "proposedFixes";
   public static final java.lang.String JSON_FIELD_START = "start";
   public static final java.lang.String JSON_FIELD_TEXT = "text";
 }
