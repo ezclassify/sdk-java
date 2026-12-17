@@ -19,6 +19,7 @@ public final class ProcessOptions {
   private final List<String> parts;
   private final List<String> outputs;
   private final List<String> suggestFor;
+  private final List<String> evaluateConditions;
 
   private ProcessOptions(
       String inputFormat,
@@ -28,7 +29,8 @@ public final class ProcessOptions {
       ProcessingContext context,
       List<String> parts,
       List<String> outputs,
-      List<String> suggestFor) {
+      List<String> suggestFor,
+      List<String> evaluateConditions) {
     assertions = OptionSnapshots.assertions(assertions);
     context = OptionSnapshots.context(context);
     parts = parts == null ? null : List.copyOf(parts);
@@ -42,6 +44,7 @@ public final class ProcessOptions {
     this.parts = parts;
     this.outputs = outputs;
     this.suggestFor = suggestFor;
+    this.evaluateConditions = evaluateConditions == null ? null : List.copyOf(evaluateConditions);
   }
 
   /**
@@ -99,6 +102,15 @@ public final class ProcessOptions {
   }
 
   /**
+   * The conditions requested for this marking.
+   *
+   * @return named conditions to evaluate in request order
+   */
+  public List<String> evaluateConditions() {
+    return evaluateConditions;
+  }
+
+  /**
    * Return a defensive copy of assertions.
    *
    * @return the option, or null when omitted
@@ -127,13 +139,22 @@ public final class ProcessOptions {
         && Objects.equals(context, that.context)
         && Objects.equals(parts, that.parts)
         && Objects.equals(outputs, that.outputs)
-        && Objects.equals(suggestFor, that.suggestFor);
+        && Objects.equals(suggestFor, that.suggestFor)
+        && Objects.equals(evaluateConditions, that.evaluateConditions);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(
-        inputFormat, outputFormat, surface, assertions, context, parts, outputs, suggestFor);
+        inputFormat,
+        outputFormat,
+        surface,
+        assertions,
+        context,
+        parts,
+        outputs,
+        suggestFor,
+        evaluateConditions);
   }
 
   @Override
@@ -154,6 +175,8 @@ public final class ProcessOptions {
         + outputs
         + ", suggestFor="
         + suggestFor
+        + ", evaluateConditions="
+        + evaluateConditions
         + "]";
   }
 
@@ -187,6 +210,7 @@ public final class ProcessOptions {
     private List<String> parts;
     private List<String> outputs;
     private List<String> suggestFor;
+    private List<String> evaluateConditions;
 
     /**
      * The declared input view or form; null lets the server recognize it.
@@ -277,13 +301,32 @@ public final class ProcessOptions {
     }
 
     /**
+     * Choose named conditions to evaluate on the settled marking.
+     *
+     * @param value names in result order
+     * @return this builder
+     */
+    public Builder evaluateConditions(List<String> value) {
+      this.evaluateConditions = value;
+      return this;
+    }
+
+    /**
      * Snapshot these choices for an operation.
      *
      * @return immutable options
      */
     public ProcessOptions build() {
       return new ProcessOptions(
-          inputFormat, outputFormat, surface, assertions, context, parts, outputs, suggestFor);
+          inputFormat,
+          outputFormat,
+          surface,
+          assertions,
+          context,
+          parts,
+          outputs,
+          suggestFor,
+          evaluateConditions);
     }
   }
 }
