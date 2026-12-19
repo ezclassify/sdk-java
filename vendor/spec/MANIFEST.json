@@ -15,7 +15,7 @@
       "binary": "node",
       "script": "client/scripts/gen.mjs",
       "version": "node",
-      "sha256": "9e6695be8e23e03c3432c7dda48780ebedbdd2409947f64357d8a415062686cf",
+      "sha256": "6c162f014418085ff53c71f171a7a385d42a8bcfca19c5bf29fd409594ae3f9e",
       "additionalInputs": [
         {
           "path": "tools/package.json",
