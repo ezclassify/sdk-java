@@ -609,10 +609,11 @@ public final class ContextScheme {
    *
    * @param text the free text to scan
    * @return the markings found, each with its position in the source text and what validate answers
-   *     for it, read in the role it was found in, and how far the scan got. A scan reads a document
-   *     and does not author it, so a hit carries no fix paths; process one region to correct it. An
-   *     empty result list is what a clean document and an abandoned scan both look like, so callers
-   *     that act on the answer read the limits.
+   *     for it, read in the role it was found in, the spans no part marking governs where the
+   *     scheme requires one, and how far the scan got. A scan reads a document and does not author
+   *     it, so a hit carries no fix paths; process one region to correct it. An empty result list
+   *     is what a clean document and an abandoned scan both look like, so callers that act on the
+   *     answer read the limits.
    * @throws IllegalArgumentException if a required argument is null
    */
   public ContextSchemeScanResult scan(String text) {
@@ -625,19 +626,28 @@ public final class ContextScheme {
    *
    * @param text the free text to scan
    * @param options immutable operation choices
-   * @return the markings found, each with what validate answers for it, and how far the scan got
+   * @return the markings found, each with what validate answers for it, the unmarked spans, and how
+   *     far the scan got
    * @throws IllegalArgumentException if a required argument is null
    */
   public ContextSchemeScanResult scan(String text, ScanOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
+    String documentWhole = options.documentWhole();
+    List<String> documentParts = options.documentParts();
 
     Args.required(text, "text");
     JsonObject body = new JsonObject();
     Json.put(body, "text", text);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
+    if (documentWhole != null || documentParts != null) {
+      JsonObject document = new JsonObject();
+      option(document, "whole", documentWhole);
+      if (documentParts != null) Json.put(document, "parts", Json.stringArray(documentParts));
+      Json.put(body, "document", document);
+    }
     return ContextJson.project(
         ctx.postResult(
             at("scheme/scan"), body, value -> WireJson.fromTree(value, ScanResponseBody.class)),

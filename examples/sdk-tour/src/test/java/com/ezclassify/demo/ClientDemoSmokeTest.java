@@ -70,7 +70,7 @@ class ClientDemoSmokeTest {
   private static final String GUIDE_SCAN =
       """
             [{"guideId":"cedar-valley-guide","matchedKeywords":["supplier bid"],
-              "rule":{"id":"confidential","name":"Confidential","keywords":["supplier bid"],"category":"protection",
+              "rule":{"id":"confidential","name":"Confidential","category":"protection",
                       "outcome":{"rendered":"CONFIDENTIAL"}},
               "spans":[{"keyword":"supplier bid","start":9,"end":21}]}]
             """;

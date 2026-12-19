@@ -42,7 +42,7 @@ class EzClassifyClientOptionsTest {
   private static final String SUMMARY =
       "{\"id\":\"sample\",\"version\":\"1.0.0\",\"name\":\"Sample\",\"description\":\"A scheme.\","
           + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
-          + "\"roleAware\":true,\"hasParts\":true,\"marking\":\"HIGH\","
+          + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
           + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
           + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
           + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";

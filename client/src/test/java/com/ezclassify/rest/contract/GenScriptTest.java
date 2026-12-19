@@ -164,14 +164,10 @@ class GenScriptTest {
             .contains("AssertionConfidence confidence"));
     assertTrue(
         Files.readString(outputDir.resolve("DocumentAuditReport.java")).contains("String whole"));
-    assertTrue(Files.readString(outputDir.resolve("RuleCondition.java")).contains("Object value"));
     assertTrue(
         Files.readString(outputDir.resolve("Fix.java"))
             .contains("java.util.List<FixConceptReference> keeps"));
     assertTrue(Files.readString(outputDir.resolve("Change.java")).contains("FixAction action"));
-    assertTrue(
-        Files.readString(outputDir.resolve("MatchContextNode.java"))
-            .contains("MatchContextExpression context"));
     String schemeScope = Files.readString(outputDir.resolve("SchemeScope.java"));
     assertTrue(schemeScope.contains("String id"), schemeScope);
     assertTrue(schemeScope.contains("String label"), schemeScope);
@@ -249,13 +245,12 @@ class GenScriptTest {
     assertTrue(
         syntaxType.contains("extends ExpandableStringEnum<FormatSyntaxType.Value>"), syntaxType);
     assertTrue(syntaxType.contains("\"xml-attributes\""), syntaxType);
-    // The two fields the contract spells as a scalar-or-structure union stay opaque values.
+    // A field the contract spells as a scalar-or-structure union stays an opaque value.
     String category = Files.readString(outputDir.resolve("CategoryView.java"));
     assertTrue(category.contains("Object sort,"), category);
-    assertTrue(category.contains("Object defaultConcept"), category);
+    assertTrue(category.contains("String defaultConcept"), category);
     // What an opaque field refers to is not part of the Java API, so nothing is published for it.
     assertFalse(Files.exists(outputDir.resolve("SortType.java")));
-    assertFalse(Files.exists(outputDir.resolve("ConditionalDefaultConcept.java")));
   }
 
   @Test

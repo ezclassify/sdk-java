@@ -6,10 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.ezclassify.rest.contract.AccessOperand;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
 import com.ezclassify.rest.contract.DocumentAuditReport;
-import com.ezclassify.rest.contract.GuideWhenNode;
 import com.ezclassify.rest.contract.ProcessResult;
 import com.ezclassify.rest.contract.ValidateResult;
 import com.google.gson.JsonNull;
@@ -45,10 +45,10 @@ class WireJsonTest {
 
   @Test
   void aNumberInsideAnUntypedValueKeepsItsLiteral() {
-    // A guide condition value is untyped; an integer must not come back as a double.
-    String wire = "{\"operator\":\"count_gt\",\"value\":3}";
+    // An access operand's value is untyped; an integer must not come back as a double.
+    String wire = "{\"source\":\"literal\",\"value\":3}";
 
-    GuideWhenNode decoded = WireJson.fromTree(JsonParser.parseString(wire), GuideWhenNode.class);
+    AccessOperand decoded = WireJson.fromTree(JsonParser.parseString(wire), AccessOperand.class);
 
     assertEquals(Integer.valueOf(3), decoded.value());
     assertEquals(wire, WireJson.toTree(decoded).toString());

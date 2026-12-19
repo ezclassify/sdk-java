@@ -89,7 +89,7 @@ class WireEnumContractTest {
   void everyContractEnumKeepsAnUnseenTokenAndRefusesItOnlyOnTheStrictPath() throws Throwable {
     List<Class<? extends ExpandableStringEnum<?>>> enums = contractEnums();
     assertTrue(
-        enums.size() >= 37
+        enums.size() >= 34
             && enums.contains(ScanStatus.class)
             && enums.contains(CrosswalkOutcome.Disposition.class)
             && enums.contains(UnrepresentableValue.Reason.class),

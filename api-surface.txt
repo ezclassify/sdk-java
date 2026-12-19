@@ -320,14 +320,18 @@ public final class com.ezclassify.rest.client.RestClientCredentials extends java
 public final class com.ezclassify.rest.client.ScanOptions {
   public boolean equals(java.lang.Object);
   public int hashCode();
+  public java.lang.String documentWhole();
   public java.lang.String inputFormat();
   public java.lang.String outputFormat();
   public java.lang.String toString();
+  public java.util.List<java.lang.String> documentParts();
   public static com.ezclassify.rest.client.ScanOptions defaults();
   public static com.ezclassify.rest.client.ScanOptions$Builder builder();
 }
 public final class com.ezclassify.rest.client.ScanOptions$Builder {
   public com.ezclassify.rest.client.ScanOptions build();
+  public com.ezclassify.rest.client.ScanOptions$Builder documentParts(java.util.List<java.lang.String>);
+  public com.ezclassify.rest.client.ScanOptions$Builder documentWhole(java.lang.String);
   public com.ezclassify.rest.client.ScanOptions$Builder inputFormat(java.lang.String);
   public com.ezclassify.rest.client.ScanOptions$Builder outputFormat(java.lang.String);
 }
@@ -774,7 +778,7 @@ public final class com.ezclassify.rest.contract.CategoryAccessResult extends jav
   public static final java.lang.String JSON_FIELD_USER_CONCEPT_IDS = "userConceptIds";
 }
 public final class com.ezclassify.rest.contract.CategoryView extends java.lang.Record {
-  public com.ezclassify.rest.contract.CategoryView(java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, com.ezclassify.rest.contract.Rollup, java.lang.Object, java.util.Map<java.lang.String, java.lang.Double>, java.util.List<java.lang.String>, java.lang.Double, java.lang.Boolean, java.lang.Object);
+  public com.ezclassify.rest.contract.CategoryView(java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, com.ezclassify.rest.contract.Rollup, java.lang.Object, java.util.Map<java.lang.String, java.lang.Double>, java.util.List<java.lang.String>, java.lang.Double, java.lang.Boolean, java.lang.String);
   public com.ezclassify.rest.contract.Rollup rollup();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
@@ -783,8 +787,8 @@ public final class com.ezclassify.rest.contract.CategoryView extends java.lang.R
   public java.lang.Boolean required();
   public java.lang.Boolean single();
   public java.lang.Double position();
-  public java.lang.Object defaultConcept();
   public java.lang.Object sort();
+  public java.lang.String defaultConcept();
   public java.lang.String id();
   public java.lang.String label();
   public java.util.List<java.lang.String> scopes();
@@ -818,14 +822,6 @@ public final class com.ezclassify.rest.contract.Change extends java.lang.Record 
   public static final java.lang.String JSON_FIELD_REMOVE = "remove";
   public static final java.lang.String JSON_FIELD_RULE_ID = "ruleId";
   public static final java.lang.String JSON_FIELD_TRIGGER_CONCEPT_IDS = "triggerConceptIds";
-}
-public final class com.ezclassify.rest.contract.CharacterWindow extends java.lang.Record {
-  public com.ezclassify.rest.contract.CharacterWindow(int);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public int chars();
-  public static final java.lang.String JSON_FIELD_CHARS = "chars";
 }
 public final class com.ezclassify.rest.contract.CheckCoverageResult extends java.lang.Record {
   public boolean covered();
@@ -959,15 +955,13 @@ public final class com.ezclassify.rest.contract.ConceptModernization extends jav
 }
 public final class com.ezclassify.rest.contract.ConceptNotice extends java.lang.Record {
   public boolean required();
-  public com.ezclassify.rest.contract.ConceptNotice(com.ezclassify.rest.contract.ConceptNoticeType, boolean, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public com.ezclassify.rest.contract.ConceptNotice(com.ezclassify.rest.contract.ConceptNoticeType, boolean, java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
   public com.ezclassify.rest.contract.ConceptNoticeType type();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
-  public java.lang.String condition();
   public java.lang.String text();
   public java.util.Map<java.lang.String, java.lang.String> views();
-  public static final java.lang.String JSON_FIELD_CONDITION = "condition";
   public static final java.lang.String JSON_FIELD_REQUIRED = "required";
   public static final java.lang.String JSON_FIELD_TEXT = "text";
   public static final java.lang.String JSON_FIELD_TYPE = "type";
@@ -1098,9 +1092,8 @@ public final class com.ezclassify.rest.contract.ContextAccessRequirementsResult 
   public static final java.lang.String JSON_FIELD_RESULT = "result";
 }
 public final class com.ezclassify.rest.contract.ContextCrosswalkCandidate extends java.lang.Record {
-  public com.ezclassify.rest.contract.ContextCrosswalkCandidate(java.lang.String, com.ezclassify.rest.contract.CrosswalkDisposition, com.ezclassify.rest.contract.CrosswalkSelectionCondition, java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.util.List<com.ezclassify.rest.contract.CrosswalkMapping>, java.util.List<com.ezclassify.rest.contract.CrosswalkTarget>, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public com.ezclassify.rest.contract.ContextCrosswalkCandidate(java.lang.String, com.ezclassify.rest.contract.CrosswalkDisposition, java.lang.String, java.util.List<com.ezclassify.rest.contract.CrosswalkMapping>, java.util.List<java.lang.String>, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
   public com.ezclassify.rest.contract.CrosswalkDisposition disposition();
-  public com.ezclassify.rest.contract.CrosswalkSelectionCondition when();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -1109,10 +1102,9 @@ public final class com.ezclassify.rest.contract.ContextCrosswalkCandidate extend
   public java.lang.String guidance();
   public java.lang.String id();
   public java.lang.String reason();
-  public java.util.List<com.ezclassify.rest.contract.AssertionReference> score();
-  public java.util.List<com.ezclassify.rest.contract.AssertionReference> sources();
+  public java.lang.String trigger();
   public java.util.List<com.ezclassify.rest.contract.CrosswalkMapping> mappings();
-  public java.util.List<com.ezclassify.rest.contract.CrosswalkTarget> targets();
+  public java.util.List<java.lang.String> targets();
   public static final java.lang.String JSON_FIELD_AUTHORITY = "authority";
   public static final java.lang.String JSON_FIELD_CITATION = "citation";
   public static final java.lang.String JSON_FIELD_DISPOSITION = "disposition";
@@ -1120,10 +1112,8 @@ public final class com.ezclassify.rest.contract.ContextCrosswalkCandidate extend
   public static final java.lang.String JSON_FIELD_ID = "id";
   public static final java.lang.String JSON_FIELD_MAPPINGS = "mappings";
   public static final java.lang.String JSON_FIELD_REASON = "reason";
-  public static final java.lang.String JSON_FIELD_SCORE = "score";
-  public static final java.lang.String JSON_FIELD_SOURCES = "sources";
   public static final java.lang.String JSON_FIELD_TARGETS = "targets";
-  public static final java.lang.String JSON_FIELD_WHEN = "when";
+  public static final java.lang.String JSON_FIELD_TRIGGER = "trigger";
 }
 public final class com.ezclassify.rest.contract.ContextCrosswalkDescriptor extends java.lang.Record {
   public com.ezclassify.rest.contract.ContextCrosswalkDescriptor(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.CrosswalkMapping>, java.util.List<com.ezclassify.rest.contract.ContextCrosswalkSelection>);
@@ -1551,9 +1541,8 @@ public final class com.ezclassify.rest.contract.CrosswalkForbiddenTranslationRes
   public static final java.lang.String JSON_FIELD_TARGET_SCHEME = "targetScheme";
 }
 public final class com.ezclassify.rest.contract.CrosswalkMapping extends java.lang.Record {
-  public com.ezclassify.rest.contract.AssertionReference source();
   public com.ezclassify.rest.contract.CrosswalkDisposition disposition();
-  public com.ezclassify.rest.contract.CrosswalkMapping(java.lang.String, com.ezclassify.rest.contract.AssertionReference, java.util.List<com.ezclassify.rest.contract.CrosswalkTarget>, com.ezclassify.rest.contract.CrosswalkDisposition, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public com.ezclassify.rest.contract.CrosswalkMapping(java.lang.String, java.lang.String, java.util.List<java.lang.String>, com.ezclassify.rest.contract.CrosswalkDisposition, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -1562,7 +1551,8 @@ public final class com.ezclassify.rest.contract.CrosswalkMapping extends java.la
   public java.lang.String guidance();
   public java.lang.String id();
   public java.lang.String reason();
-  public java.util.List<com.ezclassify.rest.contract.CrosswalkTarget> targets();
+  public java.lang.String source();
+  public java.util.List<java.lang.String> targets();
   public static final java.lang.String JSON_FIELD_AUTHORITY = "authority";
   public static final java.lang.String JSON_FIELD_CITATION = "citation";
   public static final java.lang.String JSON_FIELD_DISPOSITION = "disposition";
@@ -1635,18 +1625,6 @@ public final class com.ezclassify.rest.contract.CrosswalkOutcome$Disposition$Val
   public static final com.ezclassify.rest.contract.CrosswalkOutcome$Disposition$Value REVIEW;
   public static final com.ezclassify.rest.contract.CrosswalkOutcome$Disposition$Value UNKNOWN;
   public static final com.ezclassify.rest.contract.CrosswalkOutcome$Disposition$Value UNMAPPED;
-}
-public final class com.ezclassify.rest.contract.CrosswalkSelectionCondition extends java.lang.Record {
-  public com.ezclassify.rest.contract.CrosswalkSelectionCondition(java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.util.List<com.ezclassify.rest.contract.AssertionReference>);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.util.List<com.ezclassify.rest.contract.AssertionReference> all();
-  public java.util.List<com.ezclassify.rest.contract.AssertionReference> any();
-  public java.util.List<com.ezclassify.rest.contract.AssertionReference> none();
-  public static final java.lang.String JSON_FIELD_ALL = "all";
-  public static final java.lang.String JSON_FIELD_ANY = "any";
-  public static final java.lang.String JSON_FIELD_NONE = "none";
 }
 public final class com.ezclassify.rest.contract.CrosswalkSelectionForbidMatch extends java.lang.Record {
   public com.ezclassify.rest.contract.CrosswalkSelectionForbidMatch(java.lang.String, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
@@ -2564,22 +2542,6 @@ public final class com.ezclassify.rest.contract.GuideFindingDetermination extend
   public static final java.lang.String JSON_FIELD_PROPOSAL_ORIGIN = "proposalOrigin";
   public static final java.lang.String JSON_FIELD_REASON = "reason";
 }
-public final class com.ezclassify.rest.contract.GuideMatchSpec extends java.lang.Record {
-  public com.ezclassify.rest.contract.GuideMatchSpec(java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Boolean caseSensitive();
-  public java.lang.Boolean runtime();
-  public java.lang.String label();
-  public java.lang.String pattern();
-  public java.lang.String type();
-  public static final java.lang.String JSON_FIELD_CASE_SENSITIVE = "caseSensitive";
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-  public static final java.lang.String JSON_FIELD_PATTERN = "pattern";
-  public static final java.lang.String JSON_FIELD_RUNTIME = "runtime";
-  public static final java.lang.String JSON_FIELD_TYPE = "type";
-}
 public final class com.ezclassify.rest.contract.GuideNomination extends java.lang.Record {
   public boolean covered();
   public com.ezclassify.rest.contract.DocumentPassage passage();
@@ -2616,9 +2578,8 @@ public final class com.ezclassify.rest.contract.GuideNomination extends java.lan
 }
 public final class com.ezclassify.rest.contract.GuideRule extends java.lang.Record {
   public com.ezclassify.rest.contract.GuideDuration duration();
-  public com.ezclassify.rest.contract.GuideRule(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<java.lang.Object>, java.lang.String, com.ezclassify.rest.contract.GuideRuleOutcome, java.lang.String, com.ezclassify.rest.contract.GuideDuration, com.ezclassify.rest.contract.GuideWhen, java.util.List<java.lang.String>);
+  public com.ezclassify.rest.contract.GuideRule(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, com.ezclassify.rest.contract.GuideRuleOutcome, java.lang.String, com.ezclassify.rest.contract.GuideDuration, java.util.List<java.lang.String>);
   public com.ezclassify.rest.contract.GuideRuleOutcome outcome();
-  public com.ezclassify.rest.contract.GuideWhen when();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -2628,21 +2589,16 @@ public final class com.ezclassify.rest.contract.GuideRule extends java.lang.Reco
   public java.lang.String name();
   public java.lang.String rationale();
   public java.lang.String reference();
-  public java.util.List<java.lang.Object> match();
-  public java.util.List<java.lang.String> keywords();
   public java.util.List<java.lang.String> overrides();
   public static final java.lang.String JSON_FIELD_CATEGORY = "category";
   public static final java.lang.String JSON_FIELD_DESCRIPTION = "description";
   public static final java.lang.String JSON_FIELD_DURATION = "duration";
   public static final java.lang.String JSON_FIELD_ID = "id";
-  public static final java.lang.String JSON_FIELD_KEYWORDS = "keywords";
-  public static final java.lang.String JSON_FIELD_MATCH = "match";
   public static final java.lang.String JSON_FIELD_NAME = "name";
   public static final java.lang.String JSON_FIELD_OUTCOME = "outcome";
   public static final java.lang.String JSON_FIELD_OVERRIDES = "overrides";
   public static final java.lang.String JSON_FIELD_RATIONALE = "rationale";
   public static final java.lang.String JSON_FIELD_REFERENCE = "reference";
-  public static final java.lang.String JSON_FIELD_WHEN = "when";
 }
 public final class com.ezclassify.rest.contract.GuideRuleOutcome extends java.lang.Record {
   public com.ezclassify.rest.contract.GuideRuleOutcome(java.lang.String, java.util.List<com.ezclassify.rest.contract.ConceptRef>);
@@ -2667,7 +2623,7 @@ public final class com.ezclassify.rest.contract.GuideRuleSelection extends java.
 public final class com.ezclassify.rest.contract.GuideRuleView extends java.lang.Record {
   public boolean isComputed();
   public com.ezclassify.rest.contract.GuideDuration duration();
-  public com.ezclassify.rest.contract.GuideRuleView(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, com.ezclassify.rest.contract.GuideDuration);
+  public com.ezclassify.rest.contract.GuideRuleView(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, com.ezclassify.rest.contract.GuideDuration);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -2680,7 +2636,6 @@ public final class com.ezclassify.rest.contract.GuideRuleView extends java.lang.
   public java.lang.String whenText();
   public java.util.List<java.lang.String> dependsOn();
   public java.util.List<java.lang.String> dependsOnNames();
-  public java.util.List<java.lang.String> keywords();
   public java.util.List<java.lang.String> matcherLabels();
   public java.util.List<java.lang.String> overrideNames();
   public java.util.List<java.lang.String> overrides();
@@ -2690,7 +2645,6 @@ public final class com.ezclassify.rest.contract.GuideRuleView extends java.lang.
   public static final java.lang.String JSON_FIELD_DURATION = "duration";
   public static final java.lang.String JSON_FIELD_ID = "id";
   public static final java.lang.String JSON_FIELD_IS_COMPUTED = "isComputed";
-  public static final java.lang.String JSON_FIELD_KEYWORDS = "keywords";
   public static final java.lang.String JSON_FIELD_MATCHER_LABELS = "matcherLabels";
   public static final java.lang.String JSON_FIELD_NAME = "name";
   public static final java.lang.String JSON_FIELD_OUTCOME_TEXT = "outcomeText";
@@ -2809,80 +2763,6 @@ public final class com.ezclassify.rest.contract.GuideViewResponse$CategoriesItem
   public java.lang.String label();
   public java.util.List<com.ezclassify.rest.contract.GuideRuleView> items();
 }
-public final class com.ezclassify.rest.contract.GuideWhen extends java.lang.Record {
-  public com.ezclassify.rest.contract.GuideWhen(java.util.List<com.ezclassify.rest.contract.GuideWhenNode>, java.util.List<com.ezclassify.rest.contract.GuideWhenNode>, java.util.List<com.ezclassify.rest.contract.GuideWhenNode>);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> all();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> any();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> none();
-  public static final java.lang.String JSON_FIELD_ALL = "all";
-  public static final java.lang.String JSON_FIELD_ANY = "any";
-  public static final java.lang.String JSON_FIELD_NONE = "none";
-}
-public final class com.ezclassify.rest.contract.GuideWhenHas extends java.lang.Record {
-  public com.ezclassify.rest.contract.GuideWhenHas(java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String has();
-  public static final java.lang.String JSON_FIELD_HAS = "has";
-}
-public final class com.ezclassify.rest.contract.GuideWhenNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.GuideWhenNode(java.lang.String, com.ezclassify.rest.contract.GuideWhenOperator, java.lang.Object, java.util.List<com.ezclassify.rest.contract.GuideWhenNode>, java.util.List<com.ezclassify.rest.contract.GuideWhenNode>, java.util.List<com.ezclassify.rest.contract.GuideWhenNode>);
-  public com.ezclassify.rest.contract.GuideWhenOperator operator();
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object value();
-  public java.lang.String has();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> all();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> any();
-  public java.util.List<com.ezclassify.rest.contract.GuideWhenNode> none();
-  public static final java.lang.String JSON_FIELD_ALL = "all";
-  public static final java.lang.String JSON_FIELD_ANY = "any";
-  public static final java.lang.String JSON_FIELD_HAS = "has";
-  public static final java.lang.String JSON_FIELD_NONE = "none";
-  public static final java.lang.String JSON_FIELD_OPERATOR = "operator";
-  public static final java.lang.String JSON_FIELD_VALUE = "value";
-}
-public final class com.ezclassify.rest.contract.GuideWhenOperator extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.GuideWhenOperator$Value> {
-  public static com.ezclassify.rest.contract.GuideWhenOperator fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.GuideWhenOperator fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.GuideWhenOperator COUNT_EQ;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator COUNT_GT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator COUNT_GTE;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator COUNT_LT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator COUNT_LTE;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator HAS_CONTENT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator NOT_HAS_CONCEPT;
-  public static java.util.List<com.ezclassify.rest.contract.GuideWhenOperator> values();
-}
-public final class com.ezclassify.rest.contract.GuideWhenOperator$Value extends java.lang.Enum<com.ezclassify.rest.contract.GuideWhenOperator$Value> {
-  public static com.ezclassify.rest.contract.GuideWhenOperator$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.GuideWhenOperator$Value[] values();
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value COUNT_EQ;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value COUNT_GT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value COUNT_GTE;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value COUNT_LT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value COUNT_LTE;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value HAS_CONTENT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value NOT_HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.GuideWhenOperator$Value UNKNOWN;
-}
-public final class com.ezclassify.rest.contract.GuideWhenTest extends java.lang.Record {
-  public com.ezclassify.rest.contract.GuideWhenOperator operator();
-  public com.ezclassify.rest.contract.GuideWhenTest(com.ezclassify.rest.contract.GuideWhenOperator, java.lang.Object);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object value();
-  public static final java.lang.String JSON_FIELD_OPERATOR = "operator";
-  public static final java.lang.String JSON_FIELD_VALUE = "value";
-}
 public final class com.ezclassify.rest.contract.InputSpan extends java.lang.Record {
   public com.ezclassify.rest.contract.InputSpan(int, int, java.lang.String);
   public final boolean equals(java.lang.Object);
@@ -2943,20 +2823,11 @@ public final class com.ezclassify.rest.contract.ManualGuideSelectionInput extend
   public static final java.lang.String JSON_FIELD_REASON = "reason";
   public static final java.lang.String JSON_FIELD_RULE = "rule";
 }
-public final class com.ezclassify.rest.contract.MarkingColorRule extends java.lang.Record {
-  public com.ezclassify.rest.contract.ConceptColor color();
-  public com.ezclassify.rest.contract.MarkingColorRule(java.lang.Object, com.ezclassify.rest.contract.ConceptColor);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object when();
-  public static final java.lang.String JSON_FIELD_COLOR = "color";
-  public static final java.lang.String JSON_FIELD_WHEN = "when";
-}
 public final class com.ezclassify.rest.contract.MarkingValidation extends java.lang.Record {
   public boolean inputWasValid();
   public boolean valid();
-  public com.ezclassify.rest.contract.MarkingValidation(java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RecognitionResult, boolean, boolean, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.Fix>, java.util.List<com.ezclassify.rest.contract.Change>, java.lang.String);
+  public com.ezclassify.rest.contract.ConceptColor displayColor();
+  public com.ezclassify.rest.contract.MarkingValidation(java.util.List<com.ezclassify.rest.contract.Assertion>, com.ezclassify.rest.contract.RecognitionResult, boolean, boolean, java.util.List<com.ezclassify.rest.contract.ValidationError>, java.util.List<com.ezclassify.rest.contract.Fix>, java.util.List<com.ezclassify.rest.contract.Change>, java.lang.String, com.ezclassify.rest.contract.ConceptColor);
   public com.ezclassify.rest.contract.RecognitionResult recognition();
   public final boolean equals(java.lang.Object);
   public final int hashCode();
@@ -2968,166 +2839,13 @@ public final class com.ezclassify.rest.contract.MarkingValidation extends java.l
   public java.util.List<com.ezclassify.rest.contract.ValidationError> errors();
   public static final java.lang.String JSON_FIELD_APPLIED_FIXES = "appliedFixes";
   public static final java.lang.String JSON_FIELD_ASSERTIONS = "assertions";
+  public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_ERRORS = "errors";
   public static final java.lang.String JSON_FIELD_INPUT_WAS_VALID = "inputWasValid";
   public static final java.lang.String JSON_FIELD_PROPOSED_FIXES = "proposedFixes";
   public static final java.lang.String JSON_FIELD_RECOGNITION = "recognition";
   public static final java.lang.String JSON_FIELD_RENDERED = "rendered";
   public static final java.lang.String JSON_FIELD_VALID = "valid";
-}
-public final class com.ezclassify.rest.contract.MatchAllNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchAllNode(java.util.List<java.lang.Object>, java.lang.Object, java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object within();
-  public java.lang.String label();
-  public java.util.List<java.lang.Object> all();
-  public static final java.lang.String JSON_FIELD_ALL = "all";
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-  public static final java.lang.String JSON_FIELD_WITHIN = "within";
-}
-public final class com.ezclassify.rest.contract.MatchAnyNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchAnyNode(java.util.List<java.lang.Object>, java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String label();
-  public java.util.List<java.lang.Object> any();
-  public static final java.lang.String JSON_FIELD_ANY = "any";
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-}
-public final class com.ezclassify.rest.contract.MatchContextExpression extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchContextExpression(java.lang.Object, java.lang.Object, java.lang.Object, com.ezclassify.rest.contract.MatchContextSide);
-  public com.ezclassify.rest.contract.MatchContextSide side();
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object candidate();
-  public java.lang.Object cue();
-  public java.lang.Object within();
-  public static final java.lang.String JSON_FIELD_CANDIDATE = "candidate";
-  public static final java.lang.String JSON_FIELD_CUE = "cue";
-  public static final java.lang.String JSON_FIELD_SIDE = "side";
-  public static final java.lang.String JSON_FIELD_WITHIN = "within";
-}
-public final class com.ezclassify.rest.contract.MatchContextNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchContextExpression context();
-  public com.ezclassify.rest.contract.MatchContextNode(com.ezclassify.rest.contract.MatchContextExpression, java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String label();
-  public static final java.lang.String JSON_FIELD_CONTEXT = "context";
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-}
-public final class com.ezclassify.rest.contract.MatchContextSide extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.MatchContextSide$Value> {
-  public static com.ezclassify.rest.contract.MatchContextSide fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchContextSide fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.MatchContextSide AFTER;
-  public static final com.ezclassify.rest.contract.MatchContextSide BEFORE;
-  public static final com.ezclassify.rest.contract.MatchContextSide BOTH;
-  public static java.util.List<com.ezclassify.rest.contract.MatchContextSide> values();
-}
-public final class com.ezclassify.rest.contract.MatchContextSide$Value extends java.lang.Enum<com.ezclassify.rest.contract.MatchContextSide$Value> {
-  public static com.ezclassify.rest.contract.MatchContextSide$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchContextSide$Value[] values();
-  public static final com.ezclassify.rest.contract.MatchContextSide$Value AFTER;
-  public static final com.ezclassify.rest.contract.MatchContextSide$Value BEFORE;
-  public static final com.ezclassify.rest.contract.MatchContextSide$Value BOTH;
-  public static final com.ezclassify.rest.contract.MatchContextSide$Value UNKNOWN;
-}
-public final class com.ezclassify.rest.contract.MatchNearEmit extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.MatchNearEmit$Value> {
-  public static com.ezclassify.rest.contract.MatchNearEmit fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchNearEmit fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.MatchNearEmit A;
-  public static final com.ezclassify.rest.contract.MatchNearEmit B;
-  public static final com.ezclassify.rest.contract.MatchNearEmit ENVELOPE;
-  public static java.util.List<com.ezclassify.rest.contract.MatchNearEmit> values();
-}
-public final class com.ezclassify.rest.contract.MatchNearEmit$Value extends java.lang.Enum<com.ezclassify.rest.contract.MatchNearEmit$Value> {
-  public static com.ezclassify.rest.contract.MatchNearEmit$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchNearEmit$Value[] values();
-  public static final com.ezclassify.rest.contract.MatchNearEmit$Value A;
-  public static final com.ezclassify.rest.contract.MatchNearEmit$Value B;
-  public static final com.ezclassify.rest.contract.MatchNearEmit$Value ENVELOPE;
-  public static final com.ezclassify.rest.contract.MatchNearEmit$Value UNKNOWN;
-}
-public final class com.ezclassify.rest.contract.MatchNearExpression extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchNearEmit emit();
-  public com.ezclassify.rest.contract.MatchNearExpression(java.lang.Object, java.lang.Object, java.lang.Object, com.ezclassify.rest.contract.MatchNearEmit);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object a();
-  public java.lang.Object b();
-  public java.lang.Object within();
-  public static final java.lang.String JSON_FIELD_A = "a";
-  public static final java.lang.String JSON_FIELD_B = "b";
-  public static final java.lang.String JSON_FIELD_EMIT = "emit";
-  public static final java.lang.String JSON_FIELD_WITHIN = "within";
-}
-public final class com.ezclassify.rest.contract.MatchNearNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchNearExpression near();
-  public com.ezclassify.rest.contract.MatchNearNode(com.ezclassify.rest.contract.MatchNearExpression, java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String label();
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-  public static final java.lang.String JSON_FIELD_NEAR = "near";
-}
-public final class com.ezclassify.rest.contract.MatchNotNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchNotNode(java.lang.Object, java.lang.Object, java.lang.Object, java.lang.String);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object not();
-  public java.lang.Object of();
-  public java.lang.Object within();
-  public java.lang.String label();
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-  public static final java.lang.String JSON_FIELD_NOT = "not";
-  public static final java.lang.String JSON_FIELD_OF = "of";
-  public static final java.lang.String JSON_FIELD_WITHIN = "within";
-}
-public final class com.ezclassify.rest.contract.MatchValidateNode extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchValidateNode(com.ezclassify.rest.contract.MatchValidationExpression, java.lang.String);
-  public com.ezclassify.rest.contract.MatchValidationExpression validate();
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String label();
-  public static final java.lang.String JSON_FIELD_LABEL = "label";
-  public static final java.lang.String JSON_FIELD_VALIDATE = "validate";
-}
-public final class com.ezclassify.rest.contract.MatchValidationExpression extends java.lang.Record {
-  public com.ezclassify.rest.contract.MatchValidationExpression(java.lang.Object, java.lang.String, com.ezclassify.rest.contract.MatchValidationKeep, java.lang.Object);
-  public com.ezclassify.rest.contract.MatchValidationKeep keep();
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object args();
-  public java.lang.Object candidate();
-  public java.lang.String with();
-  public static final java.lang.String JSON_FIELD_ARGS = "args";
-  public static final java.lang.String JSON_FIELD_CANDIDATE = "candidate";
-  public static final java.lang.String JSON_FIELD_KEEP = "keep";
-  public static final java.lang.String JSON_FIELD_WITH = "with";
-}
-public final class com.ezclassify.rest.contract.MatchValidationKeep extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.MatchValidationKeep$Value> {
-  public static com.ezclassify.rest.contract.MatchValidationKeep fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchValidationKeep fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.MatchValidationKeep FAIL;
-  public static final com.ezclassify.rest.contract.MatchValidationKeep PASS;
-  public static java.util.List<com.ezclassify.rest.contract.MatchValidationKeep> values();
-}
-public final class com.ezclassify.rest.contract.MatchValidationKeep$Value extends java.lang.Enum<com.ezclassify.rest.contract.MatchValidationKeep$Value> {
-  public static com.ezclassify.rest.contract.MatchValidationKeep$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.MatchValidationKeep$Value[] values();
-  public static final com.ezclassify.rest.contract.MatchValidationKeep$Value FAIL;
-  public static final com.ezclassify.rest.contract.MatchValidationKeep$Value PASS;
-  public static final com.ezclassify.rest.contract.MatchValidationKeep$Value UNKNOWN;
 }
 public final class com.ezclassify.rest.contract.Notice extends java.lang.Record {
   public boolean required();
@@ -3390,23 +3108,27 @@ public final class com.ezclassify.rest.contract.RenderPreservation$Value extends
   public static final com.ezclassify.rest.contract.RenderPreservation$Value UNKNOWN;
 }
 public final class com.ezclassify.rest.contract.RenderResponse extends java.lang.Record {
+  public com.ezclassify.rest.contract.ConceptColor displayColor();
   public com.ezclassify.rest.contract.RenderAssessment assessment();
-  public com.ezclassify.rest.contract.RenderResponse(java.lang.String, com.ezclassify.rest.contract.RenderAssessment);
+  public com.ezclassify.rest.contract.RenderResponse(java.lang.String, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String result();
   public static final java.lang.String JSON_FIELD_ASSESSMENT = "assessment";
+  public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_RESULT = "result";
 }
 public final class com.ezclassify.rest.contract.RenderResult extends java.lang.Record {
+  public com.ezclassify.rest.contract.ConceptColor displayColor();
   public com.ezclassify.rest.contract.RenderAssessment assessment();
-  public com.ezclassify.rest.contract.RenderResult(java.lang.String, com.ezclassify.rest.contract.RenderAssessment);
+  public com.ezclassify.rest.contract.RenderResult(java.lang.String, com.ezclassify.rest.contract.RenderAssessment, com.ezclassify.rest.contract.ConceptColor);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String rendered();
   public static final java.lang.String JSON_FIELD_ASSESSMENT = "assessment";
+  public static final java.lang.String JSON_FIELD_DISPLAY_COLOR = "displayColor";
   public static final java.lang.String JSON_FIELD_RENDERED = "rendered";
 }
 public final class com.ezclassify.rest.contract.RenderedSurface extends java.lang.Record {
@@ -3447,92 +3169,6 @@ public final class com.ezclassify.rest.contract.Rollup$Value extends java.lang.E
   public static final com.ezclassify.rest.contract.Rollup$Value UNION;
   public static final com.ezclassify.rest.contract.Rollup$Value UNKNOWN;
 }
-public final class com.ezclassify.rest.contract.RuleCondition extends java.lang.Record {
-  public com.ezclassify.rest.contract.ProcessingRole role();
-  public com.ezclassify.rest.contract.RuleCondition(java.lang.String, java.lang.String, com.ezclassify.rest.contract.RuleConditionOperator, java.lang.Object, com.ezclassify.rest.contract.ProcessingRole, com.ezclassify.rest.contract.RuleConditionTarget);
-  public com.ezclassify.rest.contract.RuleConditionOperator operator();
-  public com.ezclassify.rest.contract.RuleConditionTarget target();
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.Object value();
-  public java.lang.String category();
-  public java.lang.String has();
-  public static final java.lang.String JSON_FIELD_CATEGORY = "category";
-  public static final java.lang.String JSON_FIELD_HAS = "has";
-  public static final java.lang.String JSON_FIELD_OPERATOR = "operator";
-  public static final java.lang.String JSON_FIELD_ROLE = "role";
-  public static final java.lang.String JSON_FIELD_TARGET = "target";
-  public static final java.lang.String JSON_FIELD_VALUE = "value";
-}
-public final class com.ezclassify.rest.contract.RuleConditionOperator extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.RuleConditionOperator$Value> {
-  public static com.ezclassify.rest.contract.RuleConditionOperator fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleConditionOperator fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.RuleConditionOperator ANY_LACKS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator COUNT_EQ;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator COUNT_GT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator COUNT_GTE;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator COUNT_LT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator COUNT_LTE;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator EVERY_HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator HAS_CONTENT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator MIN_RANK;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator NOT_HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator SHARES_CONCEPT_WITH;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator SUBSET_OF;
-  public static java.util.List<com.ezclassify.rest.contract.RuleConditionOperator> values();
-}
-public final class com.ezclassify.rest.contract.RuleConditionOperator$Value extends java.lang.Enum<com.ezclassify.rest.contract.RuleConditionOperator$Value> {
-  public static com.ezclassify.rest.contract.RuleConditionOperator$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleConditionOperator$Value[] values();
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value ANY_LACKS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value COUNT_EQ;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value COUNT_GT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value COUNT_GTE;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value COUNT_LT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value COUNT_LTE;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value EVERY_HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value HAS_CONTENT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value MIN_RANK;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value NOT_HAS_CONCEPT;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value SHARES_CONCEPT_WITH;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value SUBSET_OF;
-  public static final com.ezclassify.rest.contract.RuleConditionOperator$Value UNKNOWN;
-}
-public final class com.ezclassify.rest.contract.RuleConditionTarget extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.RuleConditionTarget$Value> {
-  public static com.ezclassify.rest.contract.RuleConditionTarget fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleConditionTarget fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.RuleConditionTarget CONTEXT;
-  public static final com.ezclassify.rest.contract.RuleConditionTarget CONTRIBUTORS;
-  public static final com.ezclassify.rest.contract.RuleConditionTarget SELF;
-  public static java.util.List<com.ezclassify.rest.contract.RuleConditionTarget> values();
-}
-public final class com.ezclassify.rest.contract.RuleConditionTarget$Value extends java.lang.Enum<com.ezclassify.rest.contract.RuleConditionTarget$Value> {
-  public static com.ezclassify.rest.contract.RuleConditionTarget$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleConditionTarget$Value[] values();
-  public static final com.ezclassify.rest.contract.RuleConditionTarget$Value CONTEXT;
-  public static final com.ezclassify.rest.contract.RuleConditionTarget$Value CONTRIBUTORS;
-  public static final com.ezclassify.rest.contract.RuleConditionTarget$Value SELF;
-  public static final com.ezclassify.rest.contract.RuleConditionTarget$Value UNKNOWN;
-}
-public final class com.ezclassify.rest.contract.RuleContributorQuantifier extends com.ezclassify.rest.contract.ExpandableStringEnum<com.ezclassify.rest.contract.RuleContributorQuantifier$Value> {
-  public static com.ezclassify.rest.contract.RuleContributorQuantifier fromString(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleContributorQuantifier fromWire(java.lang.String);
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier ALL;
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier ANY;
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier NONE;
-  public static java.util.List<com.ezclassify.rest.contract.RuleContributorQuantifier> values();
-}
-public final class com.ezclassify.rest.contract.RuleContributorQuantifier$Value extends java.lang.Enum<com.ezclassify.rest.contract.RuleContributorQuantifier$Value> {
-  public static com.ezclassify.rest.contract.RuleContributorQuantifier$Value valueOf(java.lang.String);
-  public static com.ezclassify.rest.contract.RuleContributorQuantifier$Value[] values();
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier$Value ALL;
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier$Value ANY;
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier$Value NONE;
-  public static final com.ezclassify.rest.contract.RuleContributorQuantifier$Value UNKNOWN;
-}
 public final class com.ezclassify.rest.contract.RuleReference extends java.lang.Record {
   public com.ezclassify.rest.contract.ArtifactReference artifact();
   public com.ezclassify.rest.contract.RuleReference(com.ezclassify.rest.contract.ArtifactReference, java.lang.String, java.lang.String);
@@ -3544,22 +3180,6 @@ public final class com.ezclassify.rest.contract.RuleReference extends java.lang.
   public static final java.lang.String JSON_FIELD_ARTIFACT = "artifact";
   public static final java.lang.String JSON_FIELD_RULE_DIGEST = "ruleDigest";
   public static final java.lang.String JSON_FIELD_RULE_ID = "ruleId";
-}
-public final class com.ezclassify.rest.contract.RuleWhenQuantifier extends java.lang.Record {
-  public com.ezclassify.rest.contract.RuleContributorQuantifier quantifier();
-  public com.ezclassify.rest.contract.RuleWhenQuantifier(java.lang.String, com.ezclassify.rest.contract.RuleContributorQuantifier, java.util.List<java.lang.Object>, java.util.List<java.lang.Object>, java.util.List<java.lang.Object>);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public java.lang.String target();
-  public java.util.List<java.lang.Object> all();
-  public java.util.List<java.lang.Object> any();
-  public java.util.List<java.lang.Object> none();
-  public static final java.lang.String JSON_FIELD_ALL = "all";
-  public static final java.lang.String JSON_FIELD_ANY = "any";
-  public static final java.lang.String JSON_FIELD_NONE = "none";
-  public static final java.lang.String JSON_FIELD_QUANTIFIER = "quantifier";
-  public static final java.lang.String JSON_FIELD_TARGET = "target";
 }
 public final class com.ezclassify.rest.contract.ScanLimits extends java.lang.Record {
   public com.ezclassify.rest.contract.RecognitionLimit limitHit();
@@ -3575,14 +3195,16 @@ public final class com.ezclassify.rest.contract.ScanLimits extends java.lang.Rec
 }
 public final class com.ezclassify.rest.contract.ScanResponseBody extends java.lang.Record {
   public com.ezclassify.rest.contract.ScanLimits limits();
-  public com.ezclassify.rest.contract.ScanResponseBody(java.util.List<com.ezclassify.rest.contract.ScanResult>, java.util.List<com.ezclassify.rest.contract.UnreadMark>, com.ezclassify.rest.contract.ScanLimits);
+  public com.ezclassify.rest.contract.ScanResponseBody(java.util.List<com.ezclassify.rest.contract.ScanResult>, java.util.List<com.ezclassify.rest.contract.UnreadMark>, java.util.List<com.ezclassify.rest.contract.ScanUnmarkedSpan>, com.ezclassify.rest.contract.ScanLimits);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.util.List<com.ezclassify.rest.contract.ScanResult> results();
+  public java.util.List<com.ezclassify.rest.contract.ScanUnmarkedSpan> unmarked();
   public java.util.List<com.ezclassify.rest.contract.UnreadMark> unread();
   public static final java.lang.String JSON_FIELD_LIMITS = "limits";
   public static final java.lang.String JSON_FIELD_RESULTS = "results";
+  public static final java.lang.String JSON_FIELD_UNMARKED = "unmarked";
   public static final java.lang.String JSON_FIELD_UNREAD = "unread";
 }
 public final class com.ezclassify.rest.contract.ScanResult extends java.lang.Record {
@@ -3623,6 +3245,16 @@ public final class com.ezclassify.rest.contract.ScanStatus$Value extends java.la
   public static final com.ezclassify.rest.contract.ScanStatus$Value RESOURCE_LIMIT;
   public static final com.ezclassify.rest.contract.ScanStatus$Value UNKNOWN;
 }
+public final class com.ezclassify.rest.contract.ScanUnmarkedSpan extends java.lang.Record {
+  public com.ezclassify.rest.contract.ScanUnmarkedSpan(int, int);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public int end();
+  public int start();
+  public static final java.lang.String JSON_FIELD_END = "end";
+  public static final java.lang.String JSON_FIELD_START = "start";
+}
 public final class com.ezclassify.rest.contract.SchemeScope extends java.lang.Record {
   public com.ezclassify.rest.contract.SchemeScope(java.lang.String, java.lang.String);
   public final boolean equals(java.lang.Object);
@@ -3635,9 +3267,10 @@ public final class com.ezclassify.rest.contract.SchemeScope extends java.lang.Re
 }
 public final class com.ezclassify.rest.contract.SchemeSummary extends java.lang.Record {
   public boolean hasParts();
+  public boolean hasWholeCategoryRequirements();
   public com.ezclassify.rest.contract.ReferenceSurfaceLabel referenceSurfaceLabel();
   public com.ezclassify.rest.contract.SchemeSummary$ContextFormats contextFormats();
-  public com.ezclassify.rest.contract.SchemeSummary(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.MarkingColorRule>, java.lang.Boolean, boolean, java.util.Map<java.lang.String, com.ezclassify.rest.contract.Term>, com.ezclassify.rest.contract.ReferenceSurfaceLabel, com.ezclassify.rest.contract.SchemeSummary$ContextFormats, java.util.List<com.ezclassify.rest.contract.EmbeddedMarkingStyle>, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public com.ezclassify.rest.contract.SchemeSummary(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, boolean, boolean, java.util.Map<java.lang.String, com.ezclassify.rest.contract.Term>, com.ezclassify.rest.contract.ReferenceSurfaceLabel, com.ezclassify.rest.contract.SchemeSummary$ContextFormats, java.util.List<com.ezclassify.rest.contract.EmbeddedMarkingStyle>, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
@@ -3656,10 +3289,8 @@ public final class com.ezclassify.rest.contract.SchemeSummary extends java.lang.
   public java.lang.String scopeLabel();
   public java.lang.String version();
   public java.util.List<com.ezclassify.rest.contract.EmbeddedMarkingStyle> embeddedMarking();
-  public java.util.List<com.ezclassify.rest.contract.MarkingColorRule> colorRules();
   public java.util.Map<java.lang.String, com.ezclassify.rest.contract.Term> vocabulary();
   public static final java.lang.String JSON_FIELD_COLOR_FROM = "colorFrom";
-  public static final java.lang.String JSON_FIELD_COLOR_RULES = "colorRules";
   public static final java.lang.String JSON_FIELD_CONTEXT_FORMATS = "contextFormats";
   public static final java.lang.String JSON_FIELD_DEFAULT_PART_RENDER_FORMAT = "defaultPartRenderFormat";
   public static final java.lang.String JSON_FIELD_DEFAULT_RENDER_FORMAT = "defaultRenderFormat";
@@ -3670,6 +3301,7 @@ public final class com.ezclassify.rest.contract.SchemeSummary extends java.lang.
   public static final java.lang.String JSON_FIELD_EMBEDDED_MARKING = "embeddedMarking";
   public static final java.lang.String JSON_FIELD_GUIDANCE = "guidance";
   public static final java.lang.String JSON_FIELD_HAS_PARTS = "hasParts";
+  public static final java.lang.String JSON_FIELD_HAS_WHOLE_CATEGORY_REQUIREMENTS = "hasWholeCategoryRequirements";
   public static final java.lang.String JSON_FIELD_ID = "id";
   public static final java.lang.String JSON_FIELD_MARKING = "marking";
   public static final java.lang.String JSON_FIELD_NAME = "name";
@@ -3795,14 +3427,6 @@ public final class com.ezclassify.rest.contract.TierComposition extends java.lan
   public static final java.lang.String JSON_FIELD_HEAD_VIEW = "headView";
   public static final java.lang.String JSON_FIELD_TIER = "tier";
   public static final java.lang.String JSON_FIELD_VIEW = "view";
-}
-public final class com.ezclassify.rest.contract.TokenWindow extends java.lang.Record {
-  public com.ezclassify.rest.contract.TokenWindow(int);
-  public final boolean equals(java.lang.Object);
-  public final int hashCode();
-  public final java.lang.String toString();
-  public int tokens();
-  public static final java.lang.String JSON_FIELD_TOKENS = "tokens";
 }
 public final class com.ezclassify.rest.contract.TraceEntry extends java.lang.Record {
   public com.ezclassify.rest.contract.TraceEntry(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>);

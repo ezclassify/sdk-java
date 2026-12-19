@@ -41,7 +41,7 @@ class HeldStateConcurrencyTest {
         + version
         + "\",\"name\":\"District\",\"description\":\"A district scheme.\","
         + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
-        + "\"roleAware\":true,\"hasParts\":true,\"marking\":\"HIGH\","
+        + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
         + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
         + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
         + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";

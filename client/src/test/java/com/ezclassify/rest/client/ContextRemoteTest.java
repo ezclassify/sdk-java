@@ -41,6 +41,7 @@ import com.ezclassify.rest.contract.SuggestResult;
 import com.ezclassify.rest.contract.Term;
 import com.ezclassify.rest.contract.ValidateResult;
 import com.ezclassify.rest.contract.ValidationError;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -150,7 +151,7 @@ class ContextRemoteTest {
         "/scheme/scan",
         "{\"results\":[{\"marking\":\"H\",\"start\":5,\"end\":6,\"type\":\"marking/short\",\"wrapped\":true,\"role\":\"part\",\"result\":{\"valid\":true,\"rendered\":\"H\",\"inputWasValid\":true,\"assertions\":[],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],"
             + ASSESSMENT_OF_NOTHING
-            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"surface\":\"marking\",\"unmatched\":[]},\"notices\":[]}}],\"unread\":[],\"limits\":{\"status\":\"complete\",\"regionsFound\":1}}");
+            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"surface\":\"marking\",\"unmatched\":[]},\"notices\":[]}}],\"unread\":[],\"unmarked\":[{\"start\":0,\"end\":4}],\"limits\":{\"status\":\"complete\",\"regionsFound\":1}}");
     ROUTES.put(
         "/scheme/render",
         "{\"result\":\"LEVEL-HIGH\",\"assessment\":{\"emitted\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"value\":\"A&B\"}],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]}}");
@@ -188,7 +189,7 @@ class ContextRemoteTest {
     ROUTES.put(
         "/guide/view",
         "{\"id\":\"g1\",\"name\":\"Guide\",\"description\":\"\",\"marking\":\"H\",\"categories\":[],\"uncategorized\":[{\"id\":\"r1\","
-            + "\"name\":\"Rule 1\",\"outcomeText\":\"marks H\",\"isComputed\":false,\"keywords\":[],\"matcherLabels\":[],"
+            + "\"name\":\"Rule 1\",\"outcomeText\":\"marks H\",\"isComputed\":false,\"matcherLabels\":[],"
             + "\"dependsOn\":[],\"dependsOnNames\":[],\"overrides\":[],\"overrideNames\":[]}]}");
     ROUTES.put(
         "/access/check",
@@ -201,7 +202,7 @@ class ContextRemoteTest {
         "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"name\":\"ORG\",\"requirementText\":\"Org members only\",\"attributesNeeded\":[\"membership\"],\"dependsOn\":[],\"overrides\":[],\"lines\":[]}]}");
     ROUTES.put(
         "/crosswalk/describe",
-        "{\"crosswalks\":[{\"id\":\"a-to-b\",\"version\":\"1.0.0\",\"name\":\"A to B\",\"source\":\"a\",\"target\":\"b\",\"mappings\":[{\"id\":\"open\",\"source\":{\"categoryId\":\"level\",\"conceptId\":\"OPEN\"},\"targets\":[{\"categoryId\":\"level\",\"conceptId\":\"GREEN\"}],\"disposition\":\"carry\",\"reason\":\"Equivalent.\"}],\"selections\":[]}]}");
+        "{\"crosswalks\":[{\"id\":\"a-to-b\",\"version\":\"1.0.0\",\"name\":\"A to B\",\"source\":\"a\",\"target\":\"b\",\"mappings\":[{\"id\":\"open\",\"source\":\"Level: Open\",\"targets\":[\"Level: Green\"],\"disposition\":\"carry\",\"reason\":\"Equivalent.\"}],\"selections\":[{\"id\":\"shared\",\"strategy\":\"first-match\",\"candidates\":[{\"id\":\"otherwise\",\"disposition\":\"review\",\"trigger\":\"Otherwise\",\"reason\":\"Needs a reviewer.\"}]}]}]}");
     ROUTES.put(
         "/crosswalk/translate",
         "{\"crosswalk\":{\"kind\":\"crosswalk\",\"id\":\"state-to-district\",\"version\":\"1.0.0\",\"digest\":\"sha256:crosswalk\"},\"sourceScheme\":{\"kind\":\"scheme\",\"id\":\"state\",\"version\":\"1.0.0\",\"digest\":\"sha256:state\"},\"targetScheme\":{\"kind\":\"scheme\",\"id\":\"district\",\"version\":\"1.0.0\",\"digest\":\"sha256:district\"},\"source\":{\"valid\":true,\"inputWasValid\":true,\"rendered\":\"H\",\"assertions\":[],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],\"assessment\":{\"emitted\":[],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]},\"notices\":[]},\"outcomes\":[],\"selections\":[],\"target\":{\"valid\":true,\"inputWasValid\":false,\"rendered\":\"D-H\",\"assertions\":[],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],\"assessment\":{\"emitted\":[],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]},\"notices\":[]},\"status\":\"complete\"}");
@@ -267,6 +268,24 @@ class ContextRemoteTest {
     var scan = JsonParser.parseString(lastBody).getAsJsonObject();
     assertEquals(java.util.Set.of("text", "inputFormat", "outputFormat"), scan.keySet());
     assertEquals("doc H", scan.get("text").getAsString());
+  }
+
+  @Test
+  void scanSendsTheMarkingsTheDocumentCarriesOutsideTheText() {
+    connect()
+        .scheme()
+        .scan(
+            "doc H",
+            ScanOptions.builder().documentWhole("H").documentParts(List.of("A", "B")).build());
+    JsonObject document =
+        JsonParser.parseString(lastBody).getAsJsonObject().getAsJsonObject("document");
+    assertEquals("H", document.get("whole").getAsString());
+    assertEquals(List.of("A", "B"), ContextJson.stringList(document.getAsJsonArray("parts")));
+
+    // A document with only part markings outside the text sends no whole.
+    connect().scheme().scan("doc H", ScanOptions.builder().documentParts(List.of("A")).build());
+    document = JsonParser.parseString(lastBody).getAsJsonObject().getAsJsonObject("document");
+    assertEquals(java.util.Set.of("parts"), document.keySet());
   }
 
   @Test
@@ -721,6 +740,10 @@ class ContextRemoteTest {
     // The distinction the object exists to carry: this document was read to
     // the end, so an empty list would have meant it was clean.
     assertEquals(ScanStatus.COMPLETE, scan.limits().status());
+    // Text no part marking governs, where the scheme requires one, comes back as spans.
+    assertEquals(1, scan.unmarked().size());
+    assertEquals(0, scan.unmarked().get(0).start());
+    assertEquals(4, scan.unmarked().get(0).end());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/scan", lastPath);
   }
 
@@ -1025,7 +1048,11 @@ class ContextRemoteTest {
     assertEquals("a-to-b", crosswalk.id());
     assertEquals("a", crosswalk.source());
     assertEquals("b", crosswalk.target());
-    assertEquals("open", crosswalk.mappings().get(0).id());
+    // Each side of a mapping reads as the schemes' own names, not as ids to load back in.
+    assertEquals("Level: Open", crosswalk.mappings().get(0).source());
+    assertEquals(List.of("Level: Green"), crosswalk.mappings().get(0).targets());
+    // What picks a candidate is one sentence, not a condition tree.
+    assertEquals("Otherwise", crosswalk.selections().get(0).candidates().get(0).trigger());
   }
 
   @Test

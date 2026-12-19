@@ -45,6 +45,17 @@ class OperationOptionsTest {
   }
 
   @Test
+  void scanDocumentPartsAreADefensiveSnapshot() {
+    List<String> parts = new ArrayList<>(List.of("A"));
+    var options = ScanOptions.builder().documentWhole("H").documentParts(parts).build();
+    parts.add("B");
+    assertEquals(List.of("A"), options.documentParts());
+    assertThrows(UnsupportedOperationException.class, () -> options.documentParts().clear());
+    assertNull(ScanOptions.defaults().documentWhole());
+    assertNull(ScanOptions.defaults().documentParts());
+  }
+
+  @Test
   void omittedEmptyAndFalseChoicesRemainDistinct() {
     assertNull(ProcessOptions.defaults().outputs());
     assertEquals(List.of(), ProcessOptions.builder().outputs(List.of()).build().outputs());

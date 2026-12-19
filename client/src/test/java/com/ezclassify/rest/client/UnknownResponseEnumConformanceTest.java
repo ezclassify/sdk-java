@@ -105,7 +105,7 @@ class UnknownResponseEnumConformanceTest {
         CTX + "/scheme/scan",
         envelope(
             RESOLUTION,
-            "{\"results\":[],\"unread\":[],\"limits\":{\"status\":\"paused\",\"limitHit\":\"memory\","
+            "{\"results\":[],\"unread\":[],\"unmarked\":[],\"limits\":{\"status\":\"paused\",\"limitHit\":\"memory\","
                 + "\"regionsFound\":0}}"));
     routes.put(
         CTX + "/crosswalk/translate",
