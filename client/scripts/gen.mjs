@@ -500,11 +500,6 @@ function resolveRef(ref, seen = new Set()) {
       return `java.util.Map<String, ${boxed(mapType(definition.additionalProperties, true, nextSeen))}>`;
     }
   }
-  // Recursive DSL values carry arbitrary JSON. An empty generated record would
-  // discard their contents during decoding.
-  const opaqueJsonTypes = ['GuideMatchSpec', 'RuleCondition',
-    'RuleWhen', 'RuleWhenNode', 'MatchNode'];
-  if (opaqueJsonTypes.includes(name)) return 'Object';
   // Every other definition names a type another owner declares: the reviewed
   // OpenAPI graph below (Fix, ExplanationTrace, TraceEntry, GuideBreakdownEntry
   // and the trace sub-records among them) or a reviewed handwritten seam. A
@@ -983,14 +978,7 @@ const GENERATED_OPENAPI_OWNERS = new Set([
 
 // These contract locations intentionally carry opaque JSON values. Everything
 // else in the reviewed graph must have a concrete supported Java shape.
-const OPAQUE_COMPONENTS = new Set(['MatchNode', 'RuleWhen', 'RuleWhenNode', 'Win']);
-const OPAQUE_FIELDS = new Set([
-  'CategoryView.defaultConcept',
-  'CategoryView.sort',
-  'GuideWhenNode.value',
-  'GuideWhenTest.value',
-  'RuleCondition.value',
-]);
+const OPAQUE_FIELDS = new Set(['CategoryView.sort']);
 
 const reachableOpenapi = new Set();
 function collectOpenapiRefs(name) {
@@ -1072,7 +1060,7 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
       );
       return `java.util.Map<String, ${valueType}>`;
     }
-    return OPAQUE_COMPONENTS.has(name) ? 'Object' : name;
+    return name;
   }
   if (schema.oneOf || schema.anyOf) {
     if (OPAQUE_FIELDS.has(location)) return 'Object';
@@ -1282,7 +1270,6 @@ function generateOpenapiRecord(className, schema) {
 
 for (const name of [...reachableOpenapi].sort()) {
   if (
-    OPAQUE_COMPONENTS.has(name) ||
     generatedClassNames.has(name) ||
     (handwrittenClassNames.has(name) && !GENERATED_OPENAPI_OWNERS.has(name))
   ) {
