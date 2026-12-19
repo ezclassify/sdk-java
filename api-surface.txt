@@ -149,6 +149,7 @@ public final class com.ezclassify.rest.client.ExplainOptions$Builder {
 public final class com.ezclassify.rest.client.EzClassifyClient implements java.lang.AutoCloseable {
   public com.ezclassify.rest.client.EzClassifyClient(java.lang.String);
   public com.ezclassify.rest.client.EzClassifyClient(java.lang.String, com.ezclassify.rest.client.RestClientCredentials);
+  public com.ezclassify.rest.client.EzClassifyClient(java.lang.String, com.ezclassify.rest.client.RestClientCredentials, com.ezclassify.rest.client.EzClassifyClientOptions);
   public com.ezclassify.rest.client.EzClassifyContext context(java.lang.String);
   public com.ezclassify.rest.client.EzClassifyContext context(java.lang.String, java.lang.String);
   public com.ezclassify.rest.client.EzClassifyContext context(java.lang.String, java.lang.String, com.ezclassify.rest.client.ContextCacheOptions);
@@ -169,6 +170,16 @@ public class com.ezclassify.rest.client.EzClassifyClientException extends java.l
   public java.lang.String code();
   public java.lang.String detail();
   public java.time.Duration retryAfter();
+}
+public final class com.ezclassify.rest.client.EzClassifyClientOptions {
+  public java.lang.String toString();
+  public static com.ezclassify.rest.client.EzClassifyClientOptions defaults();
+  public static com.ezclassify.rest.client.EzClassifyClientOptions$Builder builder();
+}
+public final class com.ezclassify.rest.client.EzClassifyClientOptions$Builder {
+  public com.ezclassify.rest.client.EzClassifyClientOptions build();
+  public com.ezclassify.rest.client.EzClassifyClientOptions$Builder header(java.lang.String, java.lang.String);
+  public com.ezclassify.rest.client.EzClassifyClientOptions$Builder responseListener(java.util.function.Consumer<java.net.http.HttpResponse$ResponseInfo>);
 }
 public final class com.ezclassify.rest.client.EzClassifyContext {
   public com.ezclassify.rest.client.ContextAccess access();

@@ -110,6 +110,7 @@ public final class EzClassifyContext {
   private final HttpClient httpClient;
   private final RestClientCredentials credentials;
   private final ContextCacheOptions cacheOptions;
+  private final EzClassifyClientOptions options;
   private final ResponseCache responseCache;
   private final Duration requestTimeout;
   private final ContextScheme primaryScheme = new ContextScheme(this, null);
@@ -187,8 +188,28 @@ public final class EzClassifyContext {
         credentials,
         httpClient,
         cacheOptions,
+        EzClassifyClientOptions.defaults());
+  }
+
+  /** As above, with the server client's HTTP options, which it has already checked. */
+  EzClassifyContext(
+      String baseUrl,
+      String contextId,
+      String version,
+      RestClientCredentials credentials,
+      HttpClient httpClient,
+      ContextCacheOptions cacheOptions,
+      EzClassifyClientOptions options) {
+    this(
+        baseUrl,
+        contextId,
+        version,
+        credentials,
+        httpClient,
+        cacheOptions,
         new ResponseCache(),
-        REQUEST_TIMEOUT);
+        REQUEST_TIMEOUT,
+        options);
   }
 
   /**
@@ -204,10 +225,35 @@ public final class EzClassifyContext {
       ContextCacheOptions cacheOptions,
       ResponseCache responseCache,
       Duration requestTimeout) {
+    this(
+        baseUrl,
+        contextId,
+        version,
+        credentials,
+        httpClient,
+        cacheOptions,
+        responseCache,
+        requestTimeout,
+        EzClassifyClientOptions.defaults());
+  }
+
+  private EzClassifyContext(
+      String baseUrl,
+      String contextId,
+      String version,
+      RestClientCredentials credentials,
+      HttpClient httpClient,
+      ContextCacheOptions cacheOptions,
+      ResponseCache responseCache,
+      Duration requestTimeout,
+      EzClassifyClientOptions options) {
     this.requestTimeout = ClientHttp.requireTimeout(requestTimeout);
     this.responseCache = responseCache;
     this.credentials = credentials == null ? RestClientCredentials.none() : credentials;
-    this.baseUrl = Endpoints.requireTransport(baseUrl, this.credentials.present());
+    this.options = options;
+    this.baseUrl =
+        Endpoints.requireTransport(
+            baseUrl, this.credentials.present() || options.carriesCredential());
     this.contextId = contextId;
     // An empty version is how a configuration says it names none, the same as null.
     this.version = version == null || version.isBlank() ? null : version;
@@ -369,6 +415,10 @@ public final class EzClassifyContext {
    *     answers a description missing a required member
    */
   public CtxDescribeResponseBody describeContext() {
+    return options.notifying(this::describeContextNow);
+  }
+
+  private CtxDescribeResponseBody describeContextNow() {
     SharedRead shared;
     synchronized (stateLock) {
       heldArrivals++;
@@ -467,15 +517,18 @@ public final class EzClassifyContext {
       return parseResult(postJson(op, body), resultParser, empty);
     }
     String key = cacheKey("POST", op, body);
+    // The listener scope encloses the cache so a caller joined to this request never waits on it.
     String response =
-        responseCache.get(
-            key,
-            ttlNanos(op),
-            () -> {
-              String raw = sendCtx("POST", op, body.toString(), key);
-              parseResult(Json.parseObject(raw), resultParser, empty);
-              return raw;
-            });
+        options.notifying(
+            () ->
+                responseCache.get(
+                    key,
+                    ttlNanos(op),
+                    () -> {
+                      String raw = sendCtx("POST", op, body.toString(), key);
+                      parseResult(Json.parseObject(raw), resultParser, empty);
+                      return raw;
+                    }));
     return parseResult(Json.parseObject(response), resultParser, empty);
   }
 
@@ -496,14 +549,16 @@ public final class EzClassifyContext {
     }
     if (cacheOptions.disableCache()) return sendCtx("GET", opWithQuery, null);
     String key = cacheKey("GET", opWithQuery, null);
-    return responseCache.get(
-        key,
-        ttlNanos(opWithQuery),
-        () -> {
-          String raw = sendCtx("GET", opWithQuery, null, key);
-          check.apply(raw);
-          return raw;
-        });
+    return options.notifying(
+        () ->
+            responseCache.get(
+                key,
+                ttlNanos(opWithQuery),
+                () -> {
+                  String raw = sendCtx("GET", opWithQuery, null, key);
+                  check.apply(raw);
+                  return raw;
+                }));
   }
 
   private static <T> ContextOperationResult<T> parseResult(
@@ -598,6 +653,10 @@ public final class EzClassifyContext {
    * in, or when it is the one that reports a move, so held resources never mix two compositions.
    */
   private <T> T heldResource(String opWithQuery, Function<String, T> decode) {
+    return options.notifying(() -> heldResourceNow(opWithQuery, decode));
+  }
+
+  private <T> T heldResourceNow(String opWithQuery, Function<String, T> decode) {
     String held;
     SharedRead shared;
     synchronized (stateLock) {
@@ -816,7 +875,7 @@ public final class EzClassifyContext {
   }
 
   private String sendCtx(String method, String op, String jsonBody, String cacheKey) {
-    return exchange(method, op, jsonBody, cacheKey, null).body();
+    return options.notifying(() -> exchange(method, op, jsonBody, cacheKey, null).body());
   }
 
   /**
@@ -842,10 +901,9 @@ public final class EzClassifyContext {
   private Reply exchange(
       String method, String op, String jsonBody, String cacheKey, String concreteVersion) {
     String path = opPath(op, concreteVersion);
-    HttpRequest.Builder builder =
-        HttpRequest.newBuilder()
-            .uri(URI.create(baseUrl + path))
-            .header("Accept", "application/json");
+    HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create(baseUrl + path));
+    options.apply(builder);
+    builder.header("Accept", "application/json");
     if ("GET".equals(method)) {
       builder.GET();
     } else {
@@ -860,6 +918,7 @@ public final class EzClassifyContext {
     }
     HttpResponse<String> response =
         ClientHttp.send(httpClient, builder.build(), path, requestTimeout);
+    options.received(response);
     // Both headers are read before the body or the status is judged: every response the server sent
     // after resolving the Context names the composition, an error or a malformed success included.
     response

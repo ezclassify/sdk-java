@@ -134,6 +134,23 @@ The SDK sends the id on Context routes as `x-ezclassify-application-id`; health 
 
 Use an `https://` endpoint anywhere the tokens leave the machine; a local development server on loopback may use `http://`. The client enforces this: supplying credentials for a plaintext `http://` endpoint on a non-loopback host is rejected at construction, as is a base URL that is not an absolute `http`/`https` URL.
 
+### Headers and request ids
+
+The runtime assigns every request an id and returns it in the `x-request-id` response header. To put it in your own logs, or to send a header of your own on every request, pass `EzClassifyClientOptions` to the client. Every Context it binds uses them.
+
+```java
+var options = EzClassifyClientOptions.builder()
+    .header("x-tenant", "north")
+    .responseListener(response -> response.headers().firstValue("x-request-id")
+        .ifPresent(id -> MDC.put("ezclassifyRequestId", id)))
+    .build();
+try (EzClassifyClient client = new EzClassifyClient(baseUrl, credentials, options)) {
+    client.context("your-context").scheme().validate("confidential");
+}
+```
+
+The listener sees the status and headers of every response, errors included, on the thread that made the call and before the call returns or throws, so it can write to that thread's logging context. It must be thread-safe. A call answered from the cache, or by another caller's identical request already in flight, gets no response of its own. The client sets `Accept`, `Content-Type`, the Context token and the application id itself and refuses them as default headers. You may set `Authorization` only when the credentials carry no access token, and it triggers the same plaintext check as a token. The client never logs header values.
+
 ## Contexts and operations
 
 Pass a concrete version to pin the binding, or `"latest"` to track the newest one; the response carries the concrete resolved version. Omit the version to let the server choose: the Context token's default, or the newest published version. `client.context("your-context")` and `EzClassifyClient.connect(baseUrl, "your-context")` do that, and so does a `null` or empty version on the overloads that take one, which is what an unset configuration value usually is. Like `latest`, a binding without a version is unpinned. `context.scheme()`, `context.guide()`, `context.access()`, `context.crosswalk()`, and `context.document()` group Context-bound operations. The SDK deliberately exposes no flat scheme or registry routes: the Context selects the composed scheme, layers, guides, access policy, and crosswalks.
