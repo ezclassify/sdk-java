@@ -56,6 +56,7 @@ public final class EzClassifyClient implements AutoCloseable {
   private final String baseUrl;
   private final HttpClient httpClient;
   private final RestClientCredentials credentials;
+  private final EzClassifyClientOptions options;
   private final Duration requestTimeout;
   private final AtomicBoolean versionWarnEmitted = new AtomicBoolean(false);
 
@@ -79,14 +80,43 @@ public final class EzClassifyClient implements AutoCloseable {
    *     when credentials are supplied for a plaintext http endpoint that is not on loopback
    */
   public EzClassifyClient(String baseUrl, RestClientCredentials credentials) {
-    this(baseUrl, credentials, SERVER_REQUEST_TIMEOUT);
+    this(baseUrl, credentials, EzClassifyClientOptions.defaults());
+  }
+
+  /**
+   * Create a server-level client with credentials and HTTP options: headers sent on every request
+   * and a listener for response headers. Every Context bound through {@link #context} uses them.
+   *
+   * @param baseUrl REST API base URL
+   * @param credentials caller and Context tokens and the application id; {@code null} for none
+   * @param options default headers and response listener; {@code null} for none
+   * @throws IllegalArgumentException when {@code baseUrl} is not an absolute http or https URL,
+   *     when credentials or an {@code Authorization} header are supplied for a plaintext http
+   *     endpoint that is not on loopback, or when the options set {@code Authorization} and the
+   *     credentials carry an access token
+   */
+  public EzClassifyClient(
+      String baseUrl, RestClientCredentials credentials, EzClassifyClientOptions options) {
+    this(baseUrl, credentials, options, SERVER_REQUEST_TIMEOUT);
   }
 
   /** As above, with the server-level request deadline. Tests use it to reach one quickly. */
   EzClassifyClient(String baseUrl, RestClientCredentials credentials, Duration requestTimeout) {
+    this(baseUrl, credentials, EzClassifyClientOptions.defaults(), requestTimeout);
+  }
+
+  private EzClassifyClient(
+      String baseUrl,
+      RestClientCredentials credentials,
+      EzClassifyClientOptions options,
+      Duration requestTimeout) {
     this.requestTimeout = ClientHttp.requireTimeout(requestTimeout);
     this.credentials = credentials == null ? RestClientCredentials.none() : credentials;
-    this.baseUrl = Endpoints.requireTransport(baseUrl, this.credentials.present());
+    this.options = options == null ? EzClassifyClientOptions.defaults() : options;
+    this.options.requireCompatible(this.credentials);
+    this.baseUrl =
+        Endpoints.requireTransport(
+            baseUrl, this.credentials.present() || this.options.carriesCredential());
     this.httpClient = EzClassifyContext.newHttpClient();
   }
 
@@ -203,7 +233,8 @@ public final class EzClassifyClient implements AutoCloseable {
   public EzClassifyContext context(
       String contextId, String version, ContextCacheOptions cacheOptions) {
     EzClassifyContext context =
-        new EzClassifyContext(baseUrl, contextId, version, credentials, httpClient, cacheOptions);
+        new EzClassifyContext(
+            baseUrl, contextId, version, credentials, httpClient, cacheOptions, options);
     context.resolve();
     return context;
   }
@@ -274,18 +305,21 @@ public final class EzClassifyClient implements AutoCloseable {
   }
 
   private JsonObject getJson(String path) {
-    HttpRequest.Builder builder =
-        HttpRequest.newBuilder()
-            .uri(URI.create(baseUrl + path))
-            .header("Accept", "application/json")
-            .GET();
-    credentials.apply(builder, path.startsWith("/v1/ctx"));
-    HttpRequest request = builder.build();
-    HttpResponse<String> response = ClientHttp.send(httpClient, request, path, requestTimeout);
-    ClientHttp.requireSuccess(response);
-    JsonObject body = Json.parseObject(response.body());
-    ResponseCheck.require("GET " + template(path), body);
-    return body;
+    return options.notifying(
+        () -> {
+          HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create(baseUrl + path));
+          options.apply(builder);
+          builder.header("Accept", "application/json").GET();
+          credentials.apply(builder, path.startsWith("/v1/ctx"));
+          HttpRequest request = builder.build();
+          HttpResponse<String> response =
+              ClientHttp.send(httpClient, request, path, requestTimeout);
+          options.received(response);
+          ClientHttp.requireSuccess(response);
+          JsonObject body = Json.parseObject(response.body());
+          ResponseCheck.require("GET " + template(path), body);
+          return body;
+        });
   }
 
   /** The contract route a server-level path is: every path below {@code /v1/ctx/} names one id. */

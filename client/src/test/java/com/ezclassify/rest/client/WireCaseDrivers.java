@@ -64,6 +64,9 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-process.unknown-scheme", Boundary.PUBLIC),
           Map.entry("ctx-scheme-process.empty", Boundary.PUBLIC),
           Map.entry("ctx-scheme-process.outputs-and-options", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-process.surface-states-its-own-scope", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-process.surface-with-facts-of-another-scope", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-process.whole-with-parts-judges-the-document", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.selected-scheme", Boundary.PUBLIC),
           Map.entry("ctx-scheme-validate.assertions", Boundary.PUBLIC),
@@ -81,6 +84,17 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-view.marked", Boundary.PUBLIC),
           Map.entry("ctx-scheme-notices.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-scan.ok", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-always", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-never", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-no-parts", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-whole-absent", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-whole-outside", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-whole-unreadable", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-part-absent", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-part-outside", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-condition-holds", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-condition-fails", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-scan.unmarked-limit", Boundary.PUBLIC),
           Map.entry("ctx-scheme-aggregate.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-aggregate.selected-scheme", Boundary.PUBLIC),
           Map.entry("ctx-scheme-aggregate.assertion-sets", Boundary.PUBLIC),
@@ -275,6 +289,9 @@ final class WireCaseDrivers {
               text(body, "input"),
               ProcessOptions.builder()
                   .outputFormat(optional(body, "outputFormat"))
+                  .surface(optional(body, "surface"))
+                  .assertions(body.has("assertions") ? facts(body) : null)
+                  .parts(strings(body, "parts"))
                   .outputs(strings(body, "outputs"))
                   .suggestFor(strings(body, "suggestFor"))
                   .build());
@@ -306,7 +323,7 @@ final class WireCaseDrivers {
               RenderOptions.builder().outputFormat(optional(body, "outputFormat")).build());
       case "scheme/diff" -> s.diff(text(body, "a"), text(body, "b"));
       case "scheme/notices" -> s.notices(facts(body));
-      case "scheme/scan" -> s.scan(text(body, "text"));
+      case "scheme/scan" -> s.scan(text(body, "text"), scanOptions(body));
       case "scheme/aggregate" ->
           body.has("assertionSets")
               ? s.aggregateAssertions(assertionSets(body))
@@ -413,6 +430,16 @@ final class WireCaseDrivers {
 
   private static String optional(JsonObject body, String name) {
     return body.has(name) ? text(body, name) : null;
+  }
+
+  /** The markings a recorded scan says the document carries outside its text. */
+  private static ScanOptions scanOptions(JsonObject body) {
+    ScanOptions.Builder options = ScanOptions.builder();
+    if (body.has("document")) {
+      JsonObject document = body.getAsJsonObject("document");
+      options.documentWhole(optional(document, "whole")).documentParts(strings(document, "parts"));
+    }
+    return options.build();
   }
 
   private static ProcessingContext processingContext(JsonObject body) {

@@ -225,6 +225,8 @@ class RequestSchemaConformanceTest {
                         ScanOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
+                            .documentWhole("H")
+                            .documentParts(List.of("A"))
                             .build())));
     c.put(
         "scheme.render",
