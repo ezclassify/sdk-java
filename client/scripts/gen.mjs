@@ -666,10 +666,20 @@ function generateUnion(name, schema) {
     const type = openapiType(property, `${name}.${field}`, first.required.includes(field));
     if (!others.every((branch) =>
       type === openapiType(branch.properties[field], `${name}.${field}`, branch.required.includes(field)))) continue;
-    const description = field === schema.discriminator.propertyName
+    const commonDescription = others.every((branch) =>
+      branch.properties[field].description === property.description);
+    const summary = field === schema.discriminator.propertyName
       ? `The ${field} identifying this variant.`
-      : toJavadocSummary(property.description, field);
-    methods.push(`  /** @return ${description} */\n  ${type} ${toJavaFieldName(field)}();`);
+      : toJavadocSummary(commonDescription && property.description, `The ${field} of this variant.`);
+    const required = [first, ...others].every((branch) => branch.required.includes(field));
+    const result = required ? '' : ', or {@code null} when absent';
+    const comment = wrapText(summary, JAVADOC_WIDTH - 5).map((line) => `   * ${line}`).join('\n');
+    methods.push(`  /**
+${comment}
+   *
+   * @return the {@code ${field}} value${result}
+   */
+  ${type} ${toJavaFieldName(field)}();`);
   }
   return `package ${javaPackage};\n\n${doc}\npublic sealed interface ${name} permits ${branches.join(', ')} {\n${methods.join('\n')}\n}\n`;
 }
