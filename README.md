@@ -32,7 +32,7 @@ Java 17+.
 Start with the free developer runtime. It is one container that serves the built-in Contexts, such as `capco-demo` and `cedar-valley`, over real HTTP, with no license, credentials or account. The client is plain Java 17+.
 
 ```sh
-docker run --rm -p 3000:8080 ghcr.io/ezclassify/developer-runtime
+docker run --rm -p 3000:8080 ghcr.io/ezclassify/dev
 ```
 
 Then connect with the normal client. Context `cedar-valley`, version `1.0.0`:
