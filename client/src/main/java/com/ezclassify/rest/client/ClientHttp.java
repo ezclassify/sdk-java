@@ -1,5 +1,6 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.ByteArrayOutputStream;
@@ -37,8 +38,6 @@ final class ClientHttp {
   private static final int TOO_MANY_REQUESTS = 429;
   private static final int SERVICE_UNAVAILABLE = 503;
   private static final int GATEWAY_TIMEOUT = 504;
-  private static final String DENIAL_MEMBER = "error";
-  private static final String DENIAL_VALUE = "not_found";
 
   private ClientHttp() {}
 
@@ -203,24 +202,17 @@ final class ClientHttp {
   }
 
   /**
-   * Whether the response is the runtime's constant denial: a 404 whose body is exactly {@code
-   * {"error":"not_found"}}. A deployment that authenticates answers every request it refuses this
-   * way, so the status alone does not say a resource is missing. A 404 that names the missing
-   * resource carries more members and is not a denial.
-   *
-   * @param response the response to classify
-   * @return {@code true} when the status and body are the denial shape
+   * The runtime conceals authorization denials with a constant response. A missing resource carries
+   * its own detail and leaves the cache intact.
    */
   static boolean isDenial(HttpResponse<String> response) {
     if (response.statusCode() != NOT_FOUND) return false;
     try {
       JsonObject body = Json.parseObject(response.body());
-      return body.size() == 1
-          && body.has(DENIAL_MEMBER)
-          && body.get(DENIAL_MEMBER).isJsonPrimitive()
-          && body.get(DENIAL_MEMBER).getAsJsonPrimitive().isString()
-          && DENIAL_VALUE.equals(body.get(DENIAL_MEMBER).getAsString());
-    } catch (RuntimeException notAnObject) {
+      return body.size() == 2
+          && "NOT_FOUND".equals(Json.requiredString(body, "code"))
+          && "Not found.".equals(Json.requiredString(body, "message"));
+    } catch (RuntimeException malformed) {
       return false;
     }
   }
@@ -235,14 +227,17 @@ final class ClientHttp {
   static void requireSuccess(HttpResponse<String> response) {
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
       String code = null;
-      String detail = null;
+      ErrorDetail detail = null;
       String message = null;
       Duration retryAfter = null;
       try {
         var body = Json.parseObject(response.body());
-        message = Json.isNull(body, "error") ? null : Json.optString(body, "error");
-        code = Json.isNull(body, "code") ? null : Json.optString(body, "code");
-        detail = Json.isNull(body, "detail") ? null : Json.optString(body, "detail");
+        message = Json.nullableString(body, "message");
+        code = Json.nullableString(body, "code");
+        detail =
+            Json.isNull(body, "detail")
+                ? null
+                : WireJson.fromTree(body.get("detail"), ErrorDetail.class);
         if (response.statusCode() == TOO_MANY_REQUESTS) retryAfter = bodyRetryAfter(body);
       } catch (RuntimeException ignored) {
         // The status remains authoritative. Do not echo an unstructured body that may contain
@@ -253,7 +248,13 @@ final class ClientHttp {
         Duration header = headerRetryAfter(response.headers());
         if (header != null) retryAfter = header;
       }
-      throw error(status, message, code, detail, retryAfter);
+      throw error(
+          status,
+          message,
+          code,
+          detail,
+          retryAfter,
+          response.headers().firstValue("X-Request-Id").orElse(null));
     }
   }
 
@@ -262,26 +263,35 @@ final class ClientHttp {
    * the refusal by its status and code, otherwise the base type with the same fields.
    */
   private static EzClassifyClientException error(
-      int status, String message, String code, String detail, Duration retryAfter) {
+      int status,
+      String message,
+      String code,
+      ErrorDetail detail,
+      Duration retryAfter,
+      String requestId) {
     if (status == BAD_REQUEST && "INVALID_INPUT".equals(code)) {
-      return new InvalidInputException(status, message, code, detail);
+      return new InvalidInputException(status, message, code, detail, requestId);
     }
-    if (status == NOT_FOUND && "guide_not_found".equals(code)) {
-      return new GuideNotFoundException(status, message, code, detail);
+    if (status == NOT_FOUND
+        && "NOT_FOUND".equals(code)
+        && detail != null
+        && detail.resource() != null
+        && "guide".equals(detail.resource().kind())) {
+      return new GuideNotFoundException(status, message, code, detail, requestId);
     }
     if (status == PAYLOAD_TOO_LARGE && "WORK_LIMIT".equals(code)) {
-      return new WorkLimitException(status, message, code, detail);
+      return new WorkLimitException(status, message, code, detail, requestId);
     }
     if (status == PAYLOAD_TOO_LARGE && "BODY_LIMIT".equals(code)) {
-      return new BodyLimitException(status, message, code, detail);
+      return new BodyLimitException(status, message, code, detail, requestId);
     }
-    if (status == SERVICE_UNAVAILABLE) {
-      return new ServiceUnavailableException(status, message, code, detail, retryAfter);
+    if (status == SERVICE_UNAVAILABLE && "UNAVAILABLE".equals(code)) {
+      return new ServiceUnavailableException(status, message, code, detail, retryAfter, requestId);
     }
-    if (status == GATEWAY_TIMEOUT) {
-      return new ServerTimeoutException(status, message, code, detail);
+    if (status == GATEWAY_TIMEOUT && "TIMEOUT".equals(code)) {
+      return new ServerTimeoutException(status, message, code, detail, requestId);
     }
-    return new EzClassifyClientException(status, message, code, detail, retryAfter);
+    return new EzClassifyClientException(status, message, code, detail, retryAfter, requestId);
   }
 
   /**
@@ -305,8 +315,11 @@ final class ClientHttp {
     if (seconds == null || !seconds.isJsonPrimitive() || !seconds.getAsJsonPrimitive().isNumber()) {
       return null;
     }
-    double value = seconds.getAsDouble();
-    if (!(value >= 0)) return null;
-    return Duration.ofMillis((long) Math.ceil(value * 1000));
+    try {
+      long value = seconds.getAsBigDecimal().longValueExact();
+      return value < 0 ? null : Duration.ofSeconds(value);
+    } catch (ArithmeticException | NumberFormatException invalid) {
+      return null;
+    }
   }
 }

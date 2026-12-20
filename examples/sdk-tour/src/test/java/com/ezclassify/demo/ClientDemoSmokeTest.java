@@ -32,7 +32,7 @@ class ClientDemoSmokeTest {
 
   private static final String HEALTH =
       """
-            {"status":"ok","engineVersion":"1.0.0","engineSha":"abc123","gitTag":"v1.0.0",
+            {"status":"ok","engineVersion":"1.0.0",
              "openapiVersion":"1.0.0","abiVersion":"v1"}
             """;
 
@@ -50,29 +50,32 @@ class ClientDemoSmokeTest {
       """
             {"valid":false,"inputWasValid":false,"rendered":"","assertions":[],"warnings":[],"appliedFixes":[],
              "assessment":{"emitted":[],"omitted":[],"collapsed":[],"conflicts":[],"unrepresentable":[]},
-             "errors":[{"constraintId":"_recognition_incomplete","message":"Could not read UNRECOGNIZED"}],
+             "errors":[{"id":"e1","kind":"unmatched-token","message":"Could not read UNRECOGNIZED"}],
              "notices":[]}
             """;
 
   private static final String AGGREGATE =
       """
             {"rendered":"CONFIDENTIAL//FINANCIAL INFORMATION","valid":true,"assertions":[],"notices":[],
-             "errors":[],"warnings":[],"appliedFixes":[],"proposedFixes":[]}
+             "errors":[],"warnings":[],"appliedFixes":[]}
             """;
 
   private static final String SUGGEST =
       """
-            {"suggestions":[{"conceptId":"PUBLIC","categoryId":"level","label":"PUBLIC",
+            {"suggestions":[{"kind":"concept","conceptId":"PUBLIC","categoryId":"level","label":"PUBLIC",
              "description":"Public","name":"Public","views":{"default":"PUBLIC"},"group":"Protection",
-             "selected":false,"order":0}],"warnings":[]}
+             "selected":false,"order":0},
+             {"kind":"preset","presetId":"staff","label":"INTERNAL","name":"Staff",
+              "description":"Staff use","group":"Shortcuts"}],"warnings":[]}
             """;
 
   private static final String GUIDE_SCAN =
       """
             [{"guideId":"cedar-valley-guide","matchedKeywords":["supplier bid"],
-              "rule":{"id":"confidential","name":"Confidential","category":"protection",
-                      "outcome":{"rendered":"CONFIDENTIAL"}},
-              "spans":[{"keyword":"supplier bid","start":9,"end":21}]}]
+              "rule":{"artifact":{"kind":"guide","id":"cedar-valley-guide","version":"1.0.0"},
+                      "ruleId":"confidential","ruleDigest":"sha256:confidential"},
+              "name":"Confidential","category":"protection","outcome":{"rendered":"CONFIDENTIAL"},
+              "spans":[{"label":"supplier bid","span":{"start":8,"end":20}}]}]
             """;
 
   @BeforeAll
@@ -103,7 +106,7 @@ class ClientDemoSmokeTest {
   }
 
   private static String envelope(String result) {
-    return "{\"resolution\":{\"contextId\":\"cedar-valley\",\"requestedVersion\":\"1.0.0\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[],\"sources\":[]},\"operationLimitations\":[],\"result\":"
+    return "{\"resolution\":{\"contextId\":\"cedar-valley\",\"requestedVersion\":\"1.0.0\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[]},\"result\":"
         + result
         + "}";
   }
@@ -137,6 +140,7 @@ class ClientDemoSmokeTest {
     assertTrue(out.contains("notices=1"), "process notices count missing");
     assertTrue(out.contains("notice [handling]: store in an approved container"), "notice missing");
     assertTrue(out.contains("- PUBLIC (PUBLIC)"), "picker option missing");
+    assertTrue(out.contains("- INTERNAL (preset staff)"), "picker shortcut missing");
     assertTrue(out.contains("Confidential matched supplier bid"), "guide match missing");
     assertTrue(out.contains("Client demo complete."), "completion line missing");
   }

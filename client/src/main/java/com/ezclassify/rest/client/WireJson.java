@@ -2,12 +2,12 @@ package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.AggregateResult;
 import com.ezclassify.rest.contract.Assertion;
+import com.ezclassify.rest.contract.AssertionReference;
 import com.ezclassify.rest.contract.Change;
-import com.ezclassify.rest.contract.CollectedNotice;
 import com.ezclassify.rest.contract.ExpandableStringEnum;
 import com.ezclassify.rest.contract.ExplanationTrace;
 import com.ezclassify.rest.contract.Fix;
-import com.ezclassify.rest.contract.FixConceptReference;
+import com.ezclassify.rest.contract.Notice;
 import com.ezclassify.rest.contract.TraceEntry;
 import com.ezclassify.rest.contract.TraceInference;
 import com.ezclassify.rest.contract.TraceRepair;
@@ -55,6 +55,7 @@ final class WireJson {
   private static final Gson GSON =
       new GsonBuilder()
           .registerTypeAdapterFactory(new ContractEnumAdapterFactory())
+          .registerTypeAdapterFactory(new UnionAdapterFactory())
           .registerTypeAdapterFactory(new RequiredPrimitiveAdapterFactory())
           .setObjectToNumberStrategy(in -> Json.toNumber(in.nextString()))
           .create();
@@ -68,6 +69,34 @@ final class WireJson {
           .create();
 
   private WireJson() {}
+
+  /** The contract discriminator chooses one concrete record, including for nested arrays. */
+  private static final class UnionAdapterFactory implements TypeAdapterFactory {
+    @Override
+    public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+      var union = ResponseShapes.UNIONS.get(type.getRawType());
+      if (union == null) return null;
+      TypeAdapter<JsonElement> trees = gson.getAdapter(JsonElement.class);
+      return new TypeAdapter<T>() {
+        @Override
+        public void write(JsonWriter out, T value) throws IOException {
+          gson.toJson(value, value.getClass(), out);
+        }
+
+        @Override
+        public T read(JsonReader in) throws IOException {
+          JsonObject object = trees.read(in).getAsJsonObject();
+          String tag = Json.requiredString(object, union.tag());
+          Class<?> record = union.variants().get(tag);
+          if (record == null) throw new JsonParseException("Unknown " + type + " " + union.tag());
+          // Every generated mapping points to a permitted subtype of this sealed interface.
+          @SuppressWarnings("unchecked")
+          T result = (T) gson.fromJson(object, record.asSubclass(type.getRawType()));
+          return result;
+        }
+      }.nullSafe();
+    }
+  }
 
   static <T> T projectedFromTree(JsonElement value, Class<T> type) {
     try {
@@ -97,22 +126,21 @@ final class WireJson {
             ValidationError.class,
             Warning.class,
             Fix.class,
-            FixConceptReference.class,
+            AssertionReference.class,
             Change.class,
             ExplanationTrace.class,
             TraceEntry.class,
             TraceRepair.class,
             TraceInference.class,
             TraceValidationIssue.class,
-            CollectedNotice.class,
+            Notice.class,
             AggregateResult.class);
 
     @Override
     public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
       Class<? super T> raw = type.getRawType();
       if (!PROJECTED.contains(raw)) return null;
-      // CollectedNotice is the Java-native name of the canonical Notice wire record.
-      String schema = raw == CollectedNotice.class ? "Notice" : raw.getSimpleName();
+      String schema = raw.getSimpleName();
       ResponseShape shape = ResponseShapes.COMPONENTS.get(schema);
       if (shape == null || shape.kind != ResponseShape.Kind.OBJECT) {
         throw new IllegalStateException("No generated object shape for " + schema);
@@ -154,6 +182,8 @@ final class WireJson {
         object.addProperty(name, Json.requiredBoolean(object, name));
       } else if (type == Boolean.class) {
         object.addProperty(name, absent ? null : Json.optBoolean(object, name));
+      } else if (type == Integer.class) {
+        if (absent) object.add(name, JsonNull.INSTANCE);
       } else if (type == List.class) {
         if (absent && !required) {
           object.add(name, JsonNull.INSTANCE);
@@ -161,8 +191,8 @@ final class WireJson {
         }
         JsonArray array = Json.optArray(object, name);
         var item = ((ParameterizedType) component.getGenericType()).getActualTypeArguments()[0];
-        // Fix reference lists have no absent-list projection; other result arrays default empty.
-        if (array == null && item == FixConceptReference.class) {
+        // Every fix names its changes and the errors it clears.
+        if (array == null && component.getDeclaringRecord() == Fix.class) {
           throw new MalformedResponseException("REST response is missing array field " + name);
         }
         if (array == null) array = new JsonArray();

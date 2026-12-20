@@ -20,13 +20,14 @@ contract; transport code does not own engine policy.
 
 ## Generated code
 
-[`client/scripts/gen.mjs`](client/scripts/gen.mjs) consumes the vendored OpenAPI document and JSON Schemas.
+[`client/scripts/gen.mjs`](client/scripts/gen.mjs) consumes the vendored OpenAPI document.
 Maven runs it during `generate-sources`. Its wire types go to
 `client/target/generated-sources/java/com/ezclassify/rest/contract/`. Its one other
 output is the package-private `ResponseShapes`
 table in `client/target/generated-sources/java/com/ezclassify/rest/client/`: the
-members every success response must carry, read from the OpenAPI `required`
-lists. It is not a wire type and is not public. Generated sources are build
+required members of each successful response and the discriminator mappings of
+tagged unions. A tagged union generates a sealed interface. Each variant is a
+record implementing that interface. Generated sources are build
 artifacts and are never committed or edited by hand.
 
 The generated directory is the sole owner of canonical wire DTOs and wire
@@ -78,9 +79,7 @@ required-member lists to retain empty required text and result arrays, nullable
 optional fields, strict required enum/boolean values, and immutable lists. Only
 the existing Context projection record types enroll in that mode; nested source
 references, display colors, opaque metadata, and ordinary `WireJson` calls keep
-their own decoding rules. The Java-specific `CollectedNotice` name uses the
-canonical `Notice` shape. No constructor-component order is duplicated in the
-client.
+their own decoding rules. The client decodes records by component name.
 
 Requests stay closed where the contract puts that check: at the server, which
 rejects a value a request may not carry. This SDK does not refuse a value a

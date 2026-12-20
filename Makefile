@@ -4,7 +4,6 @@
 # installs only the pinned YAML parser. There is deliberately no local
 # re-vendor target: vendor/spec/ is written by the spec bot under the
 # ezclassify-spec-bot identity.
-SCHEMAS_DIR := vendor/spec/json-schemas
 OUT_DIR     := client/target/generated-sources/java/com/ezclassify/rest/contract
 GEN_PKG     := com.ezclassify.rest.contract
 # Use the reviewed wrapper by default so developer and CI Maven versions match.
@@ -19,7 +18,7 @@ docs:
 
 regen:
 	npm --prefix tools ci --no-audit --no-fund
-	node client/scripts/gen.mjs "$(SCHEMAS_DIR)" "$(OUT_DIR)" "$(GEN_PKG)" vendor/spec/openapi.yaml
+	node client/scripts/gen.mjs "$(OUT_DIR)" "$(GEN_PKG)" vendor/spec/openapi.yaml
 	@echo "Regenerated $(OUT_DIR)"
 
 build:

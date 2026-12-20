@@ -2,12 +2,17 @@ package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.ContextDocumentAuditResult;
 import com.ezclassify.rest.contract.ContextDocumentDecisionResult;
+import com.ezclassify.rest.contract.ErrorDetail;
 import com.ezclassify.rest.contract.GuideActor;
 import com.ezclassify.rest.contract.GuideFindingDetermination;
 import com.ezclassify.rest.contract.Utf8Offsets;
 import com.google.gson.JsonObject;
 
-/** Document operations bound to one immutable server-resolved Context composition. */
+/**
+ * Document operations bound to one immutable server-resolved Context composition. The client
+ * refuses unpaired surrogates before transport with {@link InvalidInputException}, code {@code
+ * INVALID_INPUT}, reason {@code invalid-unicode} and status zero.
+ */
 public final class ContextDocument {
   private final EzClassifyContext ctx;
 
@@ -33,8 +38,7 @@ public final class ContextDocument {
    * @param options determinations already made, the response projection, the document's date and
    *     the person applying guidance
    * @return resolved Context envelope containing the structural and guide audit
-   * @throws IllegalArgumentException if the text or the options are null, or the text is not valid
-   *     Unicode
+   * @throws IllegalArgumentException if the text or the options are null
    * @throws InvalidInputException if the server refuses the request, such as an actor it cannot
    *     name (detail {@code invalid-actor}) or a document date that is not a real calendar date
    *     (detail {@code invalid-document-date})
@@ -59,7 +63,7 @@ public final class ContextDocument {
    * @param determination the finding and whether it applies
    * @param actor the person deciding, as your application identified them
    * @return resolved Context envelope with the record, whether it was recorded, and the audit
-   * @throws IllegalArgumentException if an argument is null or the text is not valid Unicode
+   * @throws IllegalArgumentException if an argument is null
    * @throws InvalidInputException if the server refuses the decision, such as a finding the
    *     document does not hold (detail {@code unknown-finding}), an actor it cannot name (detail
    *     {@code invalid-actor}), a document date that is not a real calendar date (detail {@code
@@ -104,7 +108,17 @@ public final class ContextDocument {
 
   /** The request members the audit and the decision share. */
   private static JsonObject body(String text, GuideActor actor, DocumentOptions options) {
-    Utf8Offsets.requireValidUnicode(text);
+    Args.required(text, "text");
+    try {
+      Utf8Offsets.requireValidUnicode(text);
+    } catch (IllegalArgumentException malformed) {
+      throw new InvalidInputException(
+          0,
+          "Document text is not a valid Unicode scalar sequence.",
+          "INVALID_INPUT",
+          new ErrorDetail("invalid-unicode", "/text", null, null, null),
+          null);
+    }
     JsonObject body = new JsonObject();
     Json.put(body, "text", text);
     if (options.determinations() != null) {

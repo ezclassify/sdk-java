@@ -10,19 +10,15 @@ import java.util.Objects;
 public final class SuggestOptions {
   private final String inputFormat;
   private final String outputFormat;
-  private final String surface;
+  private final String scope;
   private final String filter;
   private final Boolean includeGated;
 
   private SuggestOptions(
-      String inputFormat,
-      String outputFormat,
-      String surface,
-      String filter,
-      Boolean includeGated) {
+      String inputFormat, String outputFormat, String scope, String filter, Boolean includeGated) {
     this.inputFormat = inputFormat;
     this.outputFormat = outputFormat;
-    this.surface = surface;
+    this.scope = scope;
     this.filter = filter;
     this.includeGated = includeGated;
   }
@@ -46,12 +42,12 @@ public final class SuggestOptions {
   }
 
   /**
-   * The declared surface; null leaves the server default.
+   * The scheme scope to judge. Omit it to judge the complete marking.
    *
    * @return the option, or null when omitted
    */
-  public String surface() {
-    return surface;
+  public String scope() {
+    return scope;
   }
 
   /**
@@ -78,14 +74,14 @@ public final class SuggestOptions {
     if (!(other instanceof SuggestOptions that)) return false;
     return Objects.equals(inputFormat, that.inputFormat)
         && Objects.equals(outputFormat, that.outputFormat)
-        && Objects.equals(surface, that.surface)
+        && Objects.equals(scope, that.scope)
         && Objects.equals(filter, that.filter)
         && Objects.equals(includeGated, that.includeGated);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(inputFormat, outputFormat, surface, filter, includeGated);
+    return Objects.hash(inputFormat, outputFormat, scope, filter, includeGated);
   }
 
   @Override
@@ -94,8 +90,8 @@ public final class SuggestOptions {
         + inputFormat
         + ", outputFormat="
         + outputFormat
-        + ", surface="
-        + surface
+        + ", scope="
+        + scope
         + ", filter="
         + filter
         + ", includeGated="
@@ -127,7 +123,7 @@ public final class SuggestOptions {
 
     private String inputFormat;
     private String outputFormat;
-    private String surface;
+    private String scope;
     private String filter;
     private Boolean includeGated;
 
@@ -154,13 +150,13 @@ public final class SuggestOptions {
     }
 
     /**
-     * The declared surface; null leaves the server default.
+     * The scheme scope to judge. Omit it to judge the complete marking.
      *
      * @param value the option value, or null to omit it
      * @return this builder
      */
-    public Builder surface(String value) {
-      this.surface = value;
+    public Builder scope(String value) {
+      this.scope = value;
       return this;
     }
 
@@ -192,7 +188,7 @@ public final class SuggestOptions {
      * @return immutable options
      */
     public SuggestOptions build() {
-      return new SuggestOptions(inputFormat, outputFormat, surface, filter, includeGated);
+      return new SuggestOptions(inputFormat, outputFormat, scope, filter, includeGated);
     }
   }
 }

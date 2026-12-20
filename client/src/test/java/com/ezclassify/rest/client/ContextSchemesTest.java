@@ -40,7 +40,7 @@ class ContextSchemesTest {
           + "\"proposedFixes\":[],\"renders\":{}}}";
 
   private static final Assertion LEVEL =
-      new Assertion("level", "H", AssertionConfidence.CERTAIN, null, "user", null, null);
+      new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
 
   /** One scheme operation: its route under the Context prefix and a call that sends it. */
   private record Operation(String route, Consumer<ContextScheme> call) {}
@@ -59,7 +59,7 @@ class ContextSchemesTest {
           new Operation("scheme/aggregate", s -> s.aggregateAssertions(List.of(List.of(LEVEL)))),
           new Operation("scheme/scan", s -> s.scan("text H text")),
           new Operation("scheme/render", s -> s.render(List.of(LEVEL))),
-          new Operation("scheme/check-coverage", s -> s.checkCoverage(List.of("H"), "H")),
+          new Operation("scheme/check-coverage", s -> s.checkCoverage("H", List.of("H"))),
           new Operation("scheme/describe-concept", s -> s.describeConcept("H", "level")),
           new Operation("scheme/diff", s -> s.diff("H", "L")),
           new Operation("scheme/notices", s -> s.notices(List.of(LEVEL))),
@@ -158,7 +158,7 @@ class ContextSchemesTest {
       stub.setStatus(PREFIX + "/scheme/process", 404);
       stub.setResponse(
           PREFIX + "/scheme/process",
-          "{\"error\":\"scheme not found\",\"code\":\"scheme_not_found\"}");
+          "{\"message\":\"scheme not found\",\"code\":\"NOT_FOUND\",\"detail\":{\"resource\":{\"kind\":\"scheme\",\"id\":\"missing\"}}}");
 
       // An artifact id is not a key. The client neither translates it nor refuses it from a list
       // of its own: it goes out as written, on the only request made, and the server answers.
@@ -168,7 +168,7 @@ class ContextSchemesTest {
           assertThrows(EzClassifyClientException.class, () -> view.process("H"));
 
       assertEquals(404, refused.statusCode());
-      assertEquals("scheme_not_found", refused.code());
+      assertEquals("NOT_FOUND", refused.code());
       assertEquals("scheme=cvss%403.1.0", stub.lastRequest().query());
       assertEquals(1, stub.requestCount(), "no description is read to vet the key");
     }
@@ -205,7 +205,7 @@ class ContextSchemesTest {
 
       stub.setStatus(PREFIX + "/scheme/process", 404);
       stub.setResponse(
-          PREFIX + "/scheme/process", "{\"error\":\"scheme_not_found\",\"code\":\"NOT_FOUND\"}");
+          PREFIX + "/scheme/process", "{\"message\":\"Scheme not found.\",\"code\":\"NOT_FOUND\"}");
       EzClassifyClientException refused =
           assertThrows(
               EzClassifyClientException.class, () -> context.schemes().get("nope").process("H"));

@@ -50,7 +50,7 @@ if (missing.length > 0) {
 }
 
 const declarationPattern =
-  /^\s*public\s+(?:(?:abstract|final)\s+)?(?:class|record|enum|interface)\s+([A-Za-z_$][\w$]*)/m;
+  /^\s*public\s+(?:(?:abstract|final|sealed)\s+)?(?:class|record|enum|interface)\s+([A-Za-z_$][\w$]*)/m;
 for (const name of actualHandwritten) {
   const relative = `client/src/main/java/com/ezclassify/rest/contract/${name}.java`;
   const source = fs.readFileSync(path.join(root, relative), 'utf8');

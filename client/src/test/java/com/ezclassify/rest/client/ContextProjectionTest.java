@@ -4,8 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.ezclassify.rest.contract.AggregateResult;
 import com.ezclassify.rest.contract.Assertion;
-import com.ezclassify.rest.contract.CollectedNotice;
+import com.ezclassify.rest.contract.AssertionReference;
 import com.ezclassify.rest.contract.ExplanationTrace;
+import com.ezclassify.rest.contract.Notice;
 import com.google.gson.JsonObject;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,6 @@ class ContextProjectionTest {
     assertEquals(List.of(), result.warnings());
     assertEquals(List.of(), result.notices());
     assertEquals(List.of(), result.appliedFixes());
-    assertEquals(List.of(), result.proposedFixes());
     assertNull(result.displayColor().text());
     assertNull(result.displayColor().background());
     ExplanationTrace trace = ContextJson.explanationTrace(new JsonObject());
@@ -75,7 +75,10 @@ class ContextProjectionTest {
     for (String fields : List.of("", ",\"didYouMean\":null,\"affectedConcepts\":null")) {
       var error =
           ContextJson.validationErrors(
-                  Json.parseArray("[{\"message\":\"m\",\"constraintId\":\"c\"" + fields + "}]"))
+                  Json.parseArray(
+                      "[{\"message\":\"m\",\"kind\":\"rule\",\"id\":\"e1\",\"ruleId\":\"c\""
+                          + fields
+                          + "}]"))
               .get(0);
       assertNull(error.didYouMean());
       assertNull(error.affectedConcepts());
@@ -83,11 +86,13 @@ class ContextProjectionTest {
     var error =
         ContextJson.validationErrors(
                 Json.parseArray(
-                    "[{\"message\":\"m\",\"constraintId\":\"c\",\"didYouMean\":[],\"affectedConcepts\":[]}]"))
+                    "[{\"message\":\"m\",\"kind\":\"rule\",\"id\":\"e1\",\"ruleId\":\"c\",\"didYouMean\":[],\"affectedConcepts\":[]}]"))
             .get(0);
     assertEquals(List.of(), error.didYouMean());
     assertEquals(List.of(), error.affectedConcepts());
-    assertThrows(UnsupportedOperationException.class, () -> error.didYouMean().add("x"));
+    assertThrows(
+        UnsupportedOperationException.class,
+        () -> error.didYouMean().add(new AssertionReference("level", "x", null)));
   }
 
   @Test
@@ -95,12 +100,12 @@ class ContextProjectionTest {
     var error =
         ContextJson.validationErrors(
                 Json.parseArray(
-                    "[{\"didYouMean\":[null,7,false,{\"x\":1}],\"message\":{},\"constraintId\":7}]"))
+                    "[{\"id\":\"e1\",\"kind\":\"rule\",\"ruleId\":\"r\",\"assertionIndex\":0,\"didYouMean\":[{\"categoryId\":\"group\",\"conceptId\":\"x\"}],\"message\":\"Check the value\"}]"))
             .get(0);
-    assertEquals(List.of("", "7", "false", "{\"x\":1}"), error.didYouMean());
-    assertEquals("{}", error.message());
-    assertEquals("7", error.constraintId());
-    CollectedNotice notice =
+    assertEquals(List.of(new AssertionReference("group", "x", null)), error.didYouMean());
+    assertEquals(0, error.assertionIndex());
+    assertEquals("r", error.ruleId());
+    Notice notice =
         ContextJson.collectedNotices(
                 Json.parseArray(
                     """
@@ -122,7 +127,7 @@ class ContextProjectionTest {
   }
 
   @Test
-  void nestedProjectionListsAreImmutableAndFixReferencesStillRequireArrays() {
+  void nestedProjectionListsAreImmutableAndFixesRequireAllArrays() {
     var trace =
         ContextJson.explanationTrace(
             Json.parseObject(
@@ -134,8 +139,9 @@ class ContextProjectionTest {
         UnsupportedOperationException.class,
         () -> trace.entries().get(0).triggerConceptIds().clear());
     assertThrows(UnsupportedOperationException.class, () -> trace.finalAssertions().clear());
-    for (String missing : List.of("keeps", "adds", "removes")) {
-      JsonObject fix = Json.parseObject("{\"keeps\":[],\"adds\":[],\"removes\":[]}");
+    for (String missing : List.of("keeps", "adds", "removes", "resolves")) {
+      JsonObject fix =
+          Json.parseObject("{\"resolves\":[\"e1\"],\"keeps\":[],\"adds\":[],\"removes\":[]}");
       fix.remove(missing);
       assertThrows(MalformedResponseException.class, () -> ContextJson.fixes(array(fix)));
     }

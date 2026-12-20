@@ -4,10 +4,9 @@ import com.ezclassify.rest.contract.ContextGuideEvaluationResult;
 import com.ezclassify.rest.contract.ContextGuideScanResult;
 import com.ezclassify.rest.contract.ContextGuideViewResult;
 import com.ezclassify.rest.contract.EvaluationResult;
-import com.ezclassify.rest.contract.GuideRuleSelection;
 import com.ezclassify.rest.contract.GuideScanResult;
-import com.ezclassify.rest.contract.GuideViewResponse;
-import com.google.gson.JsonArray;
+import com.ezclassify.rest.contract.GuideSelection;
+import com.ezclassify.rest.contract.GuideStructuralView;
 import com.google.gson.JsonObject;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -57,50 +56,23 @@ public final class ContextGuide {
   }
 
   /**
-   * Evaluate a guide with the given rule selection.
+   * Evaluate named groups of rule selections. A group with no rule ids still names a guide.
    *
-   * @param guideId the guide to evaluate, sent as given
-   * @param ruleIds the ids of the rules to select for the evaluation
-   * @return the evaluation result, with the aggregated marking and the rules that were selected and
-   *     computed as active
-   * @throws IllegalArgumentException if a required argument is null
-   * @throws GuideNotFoundException if the Context holds no guide with that id
+   * @param selections one group per selected guide
+   * @return active rules and the marking for each target scheme
+   * @throws IllegalArgumentException if a group or one of its ids is missing
+   * @throws GuideNotFoundException if a selected guide is unavailable
    */
-  public ContextGuideEvaluationResult evaluate(String guideId, String... ruleIds) {
-    Args.required(guideId, "guideId");
-    Args.required(ruleIds, "ruleIds");
-    JsonObject body = new JsonObject();
-    Json.put(body, "guideId", guideId);
-    Json.put(body, "selectedRuleIds", Json.stringArray(ruleIds));
-    return ContextJson.project(
-        ctx.postResult("guide/evaluate", body, value -> evaluationResult(value.getAsJsonObject())),
-        ContextGuideEvaluationResult::new);
-  }
-
-  /**
-   * Roll up rules selected from several guides. Each selection names the guide that holds its rule,
-   * so two guides that use the same rule id hold two rules. Each guide evaluates the rules selected
-   * from it, with its own dependencies and overrides, and the outcomes are rolled up per target
-   * scheme.
-   *
-   * @param selections the selected rules, each with its guide
-   * @return the evaluation result, with the combined marking and contributing rules
-   * @throws IllegalArgumentException if the array or a selection is null, a selection's guide id is
-   *     null, or its rule id is null or empty
-   * @throws GuideNotFoundException if the Context holds no guide a selection names
-   */
-  public ContextGuideEvaluationResult evaluateMany(GuideRuleSelection... selections) {
+  public ContextGuideEvaluationResult evaluate(GuideSelection... selections) {
     Args.required(selections, "selections");
-    JsonArray wire = new JsonArray();
-    for (GuideRuleSelection selection : selections) {
+    for (GuideSelection selection : selections) {
       Args.required(selection, "selection");
-      JsonObject entry = new JsonObject();
-      Json.put(entry, "guideId", Args.required(selection.guideId(), "guideId"));
-      Json.put(entry, "ruleId", Args.requiredId(selection.ruleId(), "ruleId"));
-      wire.add(entry);
+      Args.requiredId(selection.guideId(), "guideId");
+      for (String ruleId : Args.requiredList(selection.ruleIds(), "ruleIds"))
+        Args.requiredId(ruleId, "ruleId");
     }
     JsonObject body = new JsonObject();
-    Json.put(body, "selections", wire);
+    Json.put(body, "selections", WireJson.toTree(selections));
     return ContextJson.project(
         ctx.postResult("guide/evaluate", body, value -> evaluationResult(value.getAsJsonObject())),
         ContextGuideEvaluationResult::new);
@@ -135,7 +107,7 @@ public final class ContextGuide {
             ? "guide/view"
             : "guide/view?guideId=" + URLEncoder.encode(guideId, StandardCharsets.UTF_8);
     return ContextJson.project(
-        ctx.getResult(op, value -> WireJson.fromTree(value, GuideViewResponse.class)),
+        ctx.getResult(op, value -> WireJson.fromTree(value, GuideStructuralView.class)),
         ContextGuideViewResult::new);
   }
 

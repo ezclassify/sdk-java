@@ -5,9 +5,11 @@ import com.ezclassify.rest.client.EzClassifyClient;
 import com.ezclassify.rest.client.EzClassifyClientException;
 import com.ezclassify.rest.client.EzClassifyContext;
 import com.ezclassify.rest.client.FactsSuggestOptions;
-import com.ezclassify.rest.client.PingResult;
 import com.ezclassify.rest.contract.AggregateResult;
+import com.ezclassify.rest.contract.ConceptSuggestion;
 import com.ezclassify.rest.contract.GuideScanResult;
+import com.ezclassify.rest.contract.Health;
+import com.ezclassify.rest.contract.PresetSuggestion;
 import com.ezclassify.rest.contract.ProcessResult;
 import com.ezclassify.rest.contract.Suggestion;
 import com.ezclassify.rest.contract.ValidateResult;
@@ -93,10 +95,10 @@ public class ClientDemo {
 
       // 1. Ping the server and compare versions
       section("1. Ping");
-      PingResult ping = client.ping();
+      Health ping = client.ping();
       System.out.printf(
-          "  server engine version: %s (sha %s, tag %s)%n",
-          ping.engineVersion(), ping.engineSha(), ping.gitTag());
+          "  server engine version: %s (OpenAPI %s, ABI %s)%n",
+          ping.engineVersion(), ping.openapiVersion(), ping.abiVersion());
       System.out.printf("  client built against spec: %s%n", client.engineSpecVersion());
       System.out.printf("  available contexts: %s%n", client.listContexts());
       EzClassifyContext context = client.context(contextId, contextVersion);
@@ -157,7 +159,11 @@ public class ClientDemo {
               .suggestions();
       System.out.printf("  suggest(no assertions) -> %d option(s)%n", suggestions.size());
       for (Suggestion s : suggestions.stream().limit(6).toList()) {
-        System.out.printf("    - %s (%s)%n", s.label(), s.conceptId());
+        if (s instanceof ConceptSuggestion concept) {
+          System.out.printf("    - %s (%s)%n", concept.label(), concept.conceptId());
+        } else if (s instanceof PresetSuggestion preset) {
+          System.out.printf("    - %s (preset %s)%n", preset.label(), preset.presetId());
+        }
       }
 
       // 6. Scan free text against the guide. Matches are nominations for a person to review.
@@ -168,7 +174,7 @@ public class ClientDemo {
       System.out.printf("  scan(%s) -> %d rule match(es)%n", repr(text), matches.size());
       for (GuideScanResult m : matches) {
         System.out.printf(
-            "    - %s matched %s%n", m.rule().name(), String.join(", ", m.matchedKeywords()));
+            "    - %s matched %s%n", m.name(), String.join(", ", m.matchedKeywords()));
       }
     }
 

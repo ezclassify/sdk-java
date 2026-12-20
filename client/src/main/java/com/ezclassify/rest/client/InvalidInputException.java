@@ -1,16 +1,16 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
+
 /**
- * The server refused the request as invalid: a {@code 400} with code {@code INVALID_INPUT}. The
- * input could not be read, the request carried something the operation does not declare, or an
- * object in the body named a key twice. {@link #detail()} names what was refused when the server
- * can say, such as {@code query: limit} or {@code body/options: parts}.
- *
- * <p>The same request is refused the same way every time; change the request, not the timing.
+ * A request with code {@code INVALID_INPUT}. Status 400 indicates a server refusal. A local refusal
+ * of malformed Unicode carries status zero and reason {@code invalid-unicode}. The error detail can
+ * identify a request member by JSON Pointer or a named parameter.
  */
 public final class InvalidInputException extends EzClassifyClientException {
 
-  InvalidInputException(int statusCode, String message, String code, String detail) {
-    super(statusCode, message, code, detail, null);
+  InvalidInputException(
+      int statusCode, String message, String code, ErrorDetail detail, String requestId) {
+    super(statusCode, message, code, detail, null, requestId);
   }
 }

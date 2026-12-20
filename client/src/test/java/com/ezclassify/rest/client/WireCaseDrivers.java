@@ -5,9 +5,10 @@ import com.ezclassify.rest.contract.DocumentResponseProfile;
 import com.ezclassify.rest.contract.GuideActor;
 import com.ezclassify.rest.contract.GuideDeterminationInput;
 import com.ezclassify.rest.contract.GuideFindingDetermination;
-import com.ezclassify.rest.contract.GuideRuleSelection;
-import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.GuideSelection;
+import com.ezclassify.rest.contract.MarkingDocument;
 import com.ezclassify.rest.contract.ProcessingRole;
+import com.ezclassify.rest.contract.ScanDocumentMarkings;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.lang.reflect.InvocationTargetException;
@@ -98,6 +99,7 @@ final class WireCaseDrivers {
           Map.entry("ctx-scheme-aggregate.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-aggregate.selected-scheme", Boundary.PUBLIC),
           Map.entry("ctx-scheme-aggregate.assertion-sets", Boundary.PUBLIC),
+          Map.entry("ctx-scheme-suggest.requirement-hint", Boundary.PUBLIC),
           Map.entry("ctx-scheme-suggest.ok", Boundary.PUBLIC),
           Map.entry("ctx-scheme-suggest.gated-hidden", Boundary.PUBLIC),
           Map.entry("ctx-scheme-suggest.gated-included", Boundary.PUBLIC),
@@ -286,28 +288,31 @@ final class WireCaseDrivers {
     return switch (route) {
       case "scheme/process" ->
           s.process(
-              text(body, "input"),
+              text(body, "marking"),
               ProcessOptions.builder()
                   .outputFormat(optional(body, "outputFormat"))
-                  .surface(optional(body, "surface"))
+                  .scope(optional(body, "scope"))
                   .assertions(body.has("assertions") ? facts(body) : null)
-                  .parts(strings(body, "parts"))
+                  .document(document(body))
+                  .role(role(body))
                   .outputs(strings(body, "outputs"))
                   .suggestFor(strings(body, "suggestFor"))
                   .build());
       case "scheme/validate" ->
           body.has("assertions")
               ? s.validate(facts(body), FactsValidateOptions.builder().build())
-              : body.has("context")
-                  ? s.validate(
-                      text(body, "input"),
-                      ValidateOptions.builder().context(processingContext(body)).build())
-                  : s.validate(text(body, "input"));
+              : s.validate(
+                  text(body, "marking"),
+                  ValidateOptions.builder()
+                      .document(document(body))
+                      .role(role(body))
+                      .scope(optional(body, "scope"))
+                      .build());
       case "scheme/suggest" ->
           body.has("assertions")
               ? s.suggest(facts(body))
               : s.suggest(
-                  text(body, "input"),
+                  text(body, "marking"),
                   SuggestOptions.builder()
                       .filter(optional(body, "filter"))
                       .includeGated(
@@ -316,7 +321,7 @@ final class WireCaseDrivers {
       case "scheme/suggest-for-categories" ->
           s.suggestForCategories(facts(body), strings(body, "categoryIds"));
       case "scheme/apply-preset" -> s.applyPreset(text(body, "presetId"));
-      case "scheme/explain" -> s.explain(text(body, "input"));
+      case "scheme/explain" -> s.explain(text(body, "marking"));
       case "scheme/render" ->
           s.render(
               facts(body),
@@ -327,23 +332,17 @@ final class WireCaseDrivers {
       case "scheme/aggregate" ->
           body.has("assertionSets")
               ? s.aggregateAssertions(assertionSets(body))
-              : s.aggregate(strings(body, "inputs"));
-      case "scheme/check-coverage" ->
-          s.checkCoverage(strings(body, "children"), text(body, "parent"));
+              : s.aggregate(strings(body, "markings"));
+      case "scheme/check-coverage" -> s.checkCoverage(text(body, "whole"), strings(body, "parts"));
       case "access/check" ->
           body.has("assertions")
-              ? ctx.access().check(facts(body), attributes(body), context(body))
-              : ctx.access().checkByMarking(text(body, "marking"), attributes(body), context(body));
+              ? ctx.access().check(facts(body), attributes(body), environment(body))
+              : ctx.access()
+                  .checkByMarking(text(body, "marking"), attributes(body), environment(body));
       case "access/describe-requirements" ->
           ctx.access().describeRequirements(text(body, "marking"));
       case "guide/scan" -> ctx.guide().scan(text(body, "text"));
-      case "guide/evaluate" ->
-          body.has("selections")
-              ? ctx.guide().evaluateMany(selections(body))
-              : ctx.guide()
-                  .evaluate(
-                      text(body, "guideId"),
-                      strings(body, "selectedRuleIds").toArray(String[]::new));
+      case "guide/evaluate" -> ctx.guide().evaluate(selections(body));
       case "crosswalk/translate" ->
           body.has("assertions")
               ? ctx.crosswalk().translate(text(body, "crosswalkId"), facts(body))
@@ -383,14 +382,14 @@ final class WireCaseDrivers {
         ProcessOptions.Builder options = ProcessOptions.builder();
         for (String name : names) {
           switch (name) {
-            case "input" -> {}
+            case "marking" -> {}
             case "outputFormat" -> options.outputFormat(text(body, name));
             case "outputs" -> options.outputs(strings(body, name));
             case "suggestFor" -> options.suggestFor(strings(body, name));
             default -> throw new AssertionError("no reordered-member driver for " + name);
           }
         }
-        return ctx.scheme().process(text(body, "input"), options.build());
+        return ctx.scheme().process(text(body, "marking"), options.build());
       }
       default -> throw new AssertionError("unsupported variant " + variant);
     }
@@ -434,37 +433,35 @@ final class WireCaseDrivers {
 
   /** The markings a recorded scan says the document carries outside its text. */
   private static ScanOptions scanOptions(JsonObject body) {
-    ScanOptions.Builder options = ScanOptions.builder();
-    if (body.has("document")) {
-      JsonObject document = body.getAsJsonObject("document");
-      options.documentWhole(optional(document, "whole")).documentParts(strings(document, "parts"));
-    }
-    return options.build();
+    return ScanOptions.builder()
+        .document(
+            body.has("document")
+                ? WireJson.fromTree(body.get("document"), ScanDocumentMarkings.class)
+                : null)
+        .build();
   }
 
-  private static ProcessingContext processingContext(JsonObject body) {
-    JsonObject context = body.getAsJsonObject("context");
-    ProcessingRole role =
-        context.has("role") ? ProcessingRole.fromWire(context.get("role").getAsString()) : null;
-    ProcessingContext.PartOf partOf =
-        context.has("partOf")
-            ? new ProcessingContext.PartOf(
-                context.getAsJsonObject("partOf").get("rendered").getAsString(), null)
-            : null;
-    return new ProcessingContext(role, partOf);
+  private static ProcessingRole role(JsonObject body) {
+    return body.has("role") ? ProcessingRole.fromWire(text(body, "role")) : null;
   }
 
-  private static Map<String, Object> context(JsonObject body) {
-    return body.has("context") ? Json.toMap(body.getAsJsonObject("context")) : null;
+  private static MarkingDocument document(JsonObject body) {
+    return body.has("document")
+        ? WireJson.fromTree(body.get("document"), MarkingDocument.class)
+        : null;
   }
 
-  private static GuideRuleSelection[] selections(JsonObject body) {
-    List<GuideRuleSelection> selections = new ArrayList<>();
+  private static Map<String, Object> environment(JsonObject body) {
+    return body.has("environment") ? Json.toMap(body.getAsJsonObject("environment")) : null;
+  }
+
+  private static GuideSelection[] selections(JsonObject body) {
+    List<GuideSelection> selections = new ArrayList<>();
     for (JsonElement entry : body.getAsJsonArray("selections")) {
       JsonObject selection = entry.getAsJsonObject();
-      selections.add(new GuideRuleSelection(text(selection, "guideId"), text(selection, "ruleId")));
+      selections.add(new GuideSelection(text(selection, "guideId"), strings(selection, "ruleIds")));
     }
-    return selections.toArray(GuideRuleSelection[]::new);
+    return selections.toArray(GuideSelection[]::new);
   }
 
   /** The document choices a recorded request carries, each only when it is recorded. */

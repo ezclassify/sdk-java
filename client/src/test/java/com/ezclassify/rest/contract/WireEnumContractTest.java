@@ -92,7 +92,7 @@ class WireEnumContractTest {
         enums.size() >= 34
             && enums.contains(ScanStatus.class)
             && enums.contains(CrosswalkOutcome.Disposition.class)
-            && enums.contains(UnrepresentableValue.Reason.class),
+            && enums.contains(UnrepresentableFactReason.class),
         "the scan no longer sees the top-level and nested enums: " + enums);
 
     for (Class<? extends ExpandableStringEnum<?>> type : enums) {

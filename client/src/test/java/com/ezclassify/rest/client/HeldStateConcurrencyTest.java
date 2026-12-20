@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import com.ezclassify.rest.contract.CtxDescribeResponseBody;
+import com.ezclassify.rest.contract.ContextDescription;
 import com.ezclassify.rest.contract.SchemeSummary;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,11 +40,11 @@ class HeldStateConcurrencyTest {
     return "{\"id\":\"district\",\"version\":\""
         + version
         + "\",\"name\":\"District\",\"description\":\"A district scheme.\","
-        + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
+        + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultOutputFormat\":\"long\","
         + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
         + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
         + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
-        + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
+        + "\"roleFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
   }
 
   private static final String SCOPES = "[{\"id\":\"banner\",\"label\":\"Banner\"}]";
@@ -135,12 +135,12 @@ class HeldStateConcurrencyTest {
     try (ClientStubServer stub = stub()) {
       EzClassifyContext context = new EzClassifyContext(stub.url(), "district", "1.0.0", null);
       stub.hold(PINNED);
-      List<CompletableFuture<CtxDescribeResponseBody>> reads = new ArrayList<>();
+      List<CompletableFuture<ContextDescription>> reads = new ArrayList<>();
       for (int i = 0; i < 3; i++) reads.add(start(context::describeContext));
       stub.awaitRequests(PINNED, 1);
       awaitArrivals(context, 3);
       stub.release(PINNED);
-      for (CompletableFuture<CtxDescribeResponseBody> read : reads)
+      for (CompletableFuture<ContextDescription> read : reads)
         assertEquals("district", settle(read).id());
       assertEquals(1, stub.requestCount(PINNED));
     }
@@ -162,7 +162,8 @@ class HeldStateConcurrencyTest {
     try (ClientStubServer stub = stub()) {
       String view = PINNED + "/guide/view";
       stub.setResponse(
-          view, "{\"error\":\"Guide not found in context: \",\"code\":\"guide_not_found\"}");
+          view,
+          "{\"message\":\"Guide not found in context: \",\"code\":\"NOT_FOUND\",\"detail\":{\"resource\":{\"kind\":\"guide\",\"id\":\"missing\"}}}");
       stub.setStatus(view, 404);
       EzClassifyContext context = new EzClassifyContext(stub.url(), "district", "1.0.0", null);
       context.access().rules();

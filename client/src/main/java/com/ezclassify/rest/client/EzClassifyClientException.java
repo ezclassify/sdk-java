@@ -1,5 +1,6 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
 import java.time.Duration;
 
 /**
@@ -26,23 +27,32 @@ public class EzClassifyClientException extends RuntimeException {
   private final String code;
 
   /** Stable sanitized server error detail, when supplied. */
-  private final String detail;
+  private final ErrorDetail detail;
 
   /** How long the server asks the caller to wait before retrying, when it said. */
   private final Duration retryAfter;
+
+  /** Request id returned in the response headers. */
+  private final String requestId;
 
   /**
    * HTTP error with the public REST error text and stable classification fields.
    *
    * @param statusCode HTTP status
-   * @param message public sanitized error text from the {@code error} field
+   * @param message public sanitized error text from the {@code message} field
    * @param code stable server error code, when present
    * @param detail stable sanitized detail, when present
+   * @param requestId the HTTP request id, or null for a local error or missing header
    * @param retryAfter how long the server asks the caller to wait before retrying, or {@code null}
    *     when it did not say
    */
   public EzClassifyClientException(
-      int statusCode, String message, String code, String detail, Duration retryAfter) {
+      int statusCode,
+      String message,
+      String code,
+      ErrorDetail detail,
+      Duration retryAfter,
+      String requestId) {
     super(
         message == null || message.isEmpty()
             ? "REST API error " + statusCode + (code == null ? "" : " (" + code + ")")
@@ -51,6 +61,7 @@ public class EzClassifyClientException extends RuntimeException {
     this.code = code;
     this.detail = detail;
     this.retryAfter = retryAfter;
+    this.requestId = requestId;
   }
 
   /**
@@ -65,6 +76,7 @@ public class EzClassifyClientException extends RuntimeException {
     this.code = null;
     this.detail = null;
     this.retryAfter = null;
+    this.requestId = null;
   }
 
   /**
@@ -90,8 +102,17 @@ public class EzClassifyClientException extends RuntimeException {
    *
    * @return sanitized error detail, or {@code null}
    */
-  public String detail() {
+  public ErrorDetail detail() {
     return detail;
+  }
+
+  /**
+   * Identifies the request for tracing an error on the server.
+   *
+   * @return the server's {@code X-Request-Id}, or null if no header was received
+   */
+  public String requestId() {
+    return requestId;
   }
 
   /**

@@ -41,8 +41,8 @@ class ContextArgumentGuardTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> scheme.render(null, RenderOptions.builder().outputFormat("banner").build()));
-    assertThrows(IllegalArgumentException.class, () -> scheme.checkCoverage(null, "X"));
-    assertThrows(IllegalArgumentException.class, () -> scheme.checkCoverage(List.of(), null));
+    assertThrows(IllegalArgumentException.class, () -> scheme.checkCoverage("X", null));
+    assertThrows(IllegalArgumentException.class, () -> scheme.checkCoverage(null, List.of()));
     assertThrows(IllegalArgumentException.class, () -> scheme.notices(null));
     assertThrows(IllegalArgumentException.class, () -> scheme.describeConcept("", "level"));
     assertThrows(
@@ -53,7 +53,7 @@ class ContextArgumentGuardTest {
                 ProcessOptions.builder()
                     .inputFormat("portion")
                     .outputFormat("banner")
-                    .surface("portion")
+                    .scope("portion")
                     .build()));
     assertThrows(
         IllegalArgumentException.class,
@@ -63,14 +63,14 @@ class ContextArgumentGuardTest {
                 ValidateOptions.builder()
                     .inputFormat("portion")
                     .outputFormat("banner")
-                    .surface("portion")
+                    .scope("portion")
                     .build()));
     assertThrows(
         IllegalArgumentException.class,
         () ->
             scheme.validate(
                 (List<Assertion>) null,
-                FactsValidateOptions.builder().outputFormat("banner").surface("portion").build()));
+                FactsValidateOptions.builder().outputFormat("banner").scope("portion").build()));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -79,7 +79,7 @@ class ContextArgumentGuardTest {
                 ExplainOptions.builder()
                     .inputFormat("portion")
                     .outputFormat("banner")
-                    .surface("portion")
+                    .scope("portion")
                     .build()));
     assertThrows(
         IllegalArgumentException.class,
@@ -89,7 +89,7 @@ class ContextArgumentGuardTest {
                 SuggestOptions.builder()
                     .inputFormat("portion")
                     .outputFormat("banner")
-                    .surface("portion")
+                    .scope("portion")
                     .build()));
     assertThrows(
         IllegalArgumentException.class,
@@ -102,14 +102,14 @@ class ContextArgumentGuardTest {
                 AggregateOptions.builder()
                     .inputFormat("portion")
                     .outputFormat("banner")
-                    .surface("portion")
+                    .scope("portion")
                     .build()));
     assertThrows(
         IllegalArgumentException.class,
         () ->
             scheme.aggregateAssertions(
                 null,
-                FactsAggregateOptions.builder().outputFormat("banner").surface("portion").build()));
+                FactsAggregateOptions.builder().outputFormat("banner").scope("portion").build()));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -117,7 +117,7 @@ class ContextArgumentGuardTest {
                 null, ScanOptions.builder().inputFormat("portion").outputFormat("banner").build()));
     assertThrows(
         IllegalArgumentException.class,
-        () -> scheme.checkCoverage(List.of(), null, "portion", "banner"));
+        () -> scheme.checkCoverage(null, List.of(), "portion", "banner"));
     assertThrows(
         IllegalArgumentException.class,
         () -> scheme.process(null, ProcessOptions.builder().build()));
@@ -142,8 +142,12 @@ class ContextArgumentGuardTest {
     ContextGuide guide = ctx().guide();
     assertThrows(IllegalArgumentException.class, () -> guide.scan(null));
     assertThrows(IllegalArgumentException.class, () -> guide.scan(null, "g1"));
-    assertThrows(IllegalArgumentException.class, () -> guide.evaluate(null, "r1"));
-    assertThrows(IllegalArgumentException.class, () -> guide.evaluate("g1", (String[]) null));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> guide.evaluate(new com.ezclassify.rest.contract.GuideSelection(null, List.of("r1"))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> guide.evaluate((com.ezclassify.rest.contract.GuideSelection[]) null));
   }
 
   @Test

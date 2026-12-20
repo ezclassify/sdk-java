@@ -1,5 +1,7 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
+
 /**
  * The request ran past the deployment's time limit for one request, and the server stopped waiting
  * for its answer: a {@code 504}. Nothing from the request is returned.
@@ -10,7 +12,8 @@ package com.ezclassify.rest.client;
  */
 public final class ServerTimeoutException extends EzClassifyClientException {
 
-  ServerTimeoutException(int statusCode, String message, String code, String detail) {
-    super(statusCode, message, code, detail, null);
+  ServerTimeoutException(
+      int statusCode, String message, String code, ErrorDetail detail, String requestId) {
+    super(statusCode, message, code, detail, null, requestId);
   }
 }

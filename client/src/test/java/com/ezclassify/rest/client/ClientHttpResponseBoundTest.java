@@ -44,7 +44,7 @@ class ClientHttpResponseBoundTest {
           Arrays.fill(chunk, (byte) 'x');
           try (var output = exchange.getResponseBody()) {
             output.write(
-                "{\"status\":\"ok\",\"engineVersion\":\"1.0.0\",\"engineSha\":\"x\",\"gitTag\":\"v1.0.0\",\"openapiVersion\":\"1.0.0\",\"abiVersion\":\"v1\",\"padding\":\""
+                "{\"status\":\"ok\",\"engineVersion\":\"1.0.0\",\"openapiVersion\":\"1.0.0\",\"abiVersion\":\"v1\",\"padding\":\""
                     .getBytes(StandardCharsets.UTF_8));
             for (int i = 0; i < 4096; i++) output.write(chunk);
             output.write("\"}".getBytes(StandardCharsets.UTF_8));
@@ -67,7 +67,7 @@ class ClientHttpResponseBoundTest {
   @Test
   void publicPingAcceptsAResponseExactlyAtTheDefaultLimit() throws Exception {
     byte[] prefix =
-        "{\"status\":\"ok\",\"engineVersion\":\"1.0.0\",\"engineSha\":\"x\",\"gitTag\":\"v1.0.0\",\"openapiVersion\":\"1.0.0\",\"abiVersion\":\"v1\",\"padding\":\""
+        "{\"status\":\"ok\",\"engineVersion\":\"1.0.0\",\"openapiVersion\":\"1.0.0\",\"abiVersion\":\"v1\",\"padding\":\""
             .getBytes(StandardCharsets.UTF_8);
     byte[] suffix = "\"}".getBytes(StandardCharsets.UTF_8);
     HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

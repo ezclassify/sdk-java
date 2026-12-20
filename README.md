@@ -32,7 +32,7 @@ Java 17+.
 Start with the free developer runtime. It is one container that serves the built-in Contexts, such as `capco-demo` and `cedar-valley`, over real HTTP, with no license, credentials or account. The client is plain Java 17+.
 
 ```sh
-docker run --rm -p 3000:8080 ghcr.io/ezclassify/developer-runtime
+docker run --rm -p 3000:8080 ghcr.io/ezclassify/dev
 ```
 
 Then connect with the normal client. Context `cedar-valley`, version `1.0.0`:
@@ -155,13 +155,13 @@ The listener sees the status and headers of every response, errors included, on 
 
 Pass a concrete version to pin the binding, or `"latest"` to track the newest one; the response carries the concrete resolved version. Omit the version to let the server choose: the Context token's default, or the newest published version. `client.context("your-context")` and `EzClassifyClient.connect(baseUrl, "your-context")` do that, and so does a `null` or empty version on the overloads that take one, which is what an unset configuration value usually is. Like `latest`, a binding without a version is unpinned. `context.scheme()`, `context.guide()`, `context.access()`, `context.crosswalk()`, and `context.document()` group Context-bound operations. The SDK deliberately exposes no flat scheme or registry routes: the Context selects the composed scheme, layers, guides, access policy, and crosswalks.
 
-Scheme operations that read a marking have overloads that take their format choices under the names the wire uses. `inputFormat` says what the input is read as; pass `null` and recognition works it out. `outputFormat` picks the output the result is written in; pass `null` for the default output, which for a scheme that declares surfaces depends on the marking's role (see below). `surface` names which of the scheme's scopes the input is, for a fragment such as a portion; pass `null` and the input is treated as a whole marking. Each operation takes only the options its request declares, so `diff` takes just `inputFormat`, `suggestForCategories` and the facts overloads of `validate` take no `inputFormat`, and `render` and `applyPreset` only produce output, so they take a single `outputFormat`.
+Scheme operations that read a marking have overloads that take their format choices under the names the wire uses. `inputFormat` says what the input is read as; pass `null` and recognition works it out. `outputFormat` picks the output the result is written in; pass `null` for the default output, which for a scheme that declares surfaces depends on the marking's role (see below). Set `scope` to judge one scheme scope. Omit it to judge the complete marking for its role. Each operation takes only the options its request declares, so `diff` takes just `inputFormat`, `suggestForCategories` and the facts overloads of `validate` take no `inputFormat`, and `render` and `applyPreset` only produce output, so they take a single `outputFormat`.
 
-A scheme that declares surfaces names its outputs as `surface/view` addresses, such as `sensitivity/short`. An `inputFormat` may then name a view, by id or address, or one of the forms that view is read in, and `recognition().inputFormat()` reports the view the text was read as. A named `outputFormat` is written alone. With none, each surface the result writes comes back in its default for the marking's role, except that a default writing every other surface's scope beside its own comes back alone: the role in the request's `context` when it gives one, otherwise the one recognition decides and reports in `recognition().role()`. A part and a whole can therefore come back in different views.
+A scheme that declares surfaces names its outputs as `surface/view` addresses, such as `sensitivity/short`. An `inputFormat` may then name a view, by id or address, or one of the forms that view is read in, and `recognition().inputFormat()` reports the view the text was read as. A named `outputFormat` is written alone. With none, each surface the result writes comes back in its default for the marking's role, except that a default writing every other surface's scope beside its own comes back alone: the request's `role` when supplied, otherwise the one recognition decides and reports in `recognition().role()`. A part and a whole can therefore come back in different views.
 
 Scheme operations take an immutable options object built with `ProcessOptions.builder()`, `ValidateOptions.builder()`, `ExplainOptions.builder()`, `SuggestOptions.builder()`, `AggregateOptions.builder()`, `ScanOptions.builder()`, or `RenderOptions.builder()`. The one-argument calls use defaults. Facts use `FactsValidateOptions`, `FactsSuggestOptions`, and `FactsAggregateOptions`, which have no text input-format setter. Suggestions take text or facts, exactly one; typed text together with chosen facts belongs in `process` with `suggestFor`.
 
-A `null` option is left off the request. An empty list and `Boolean.FALSE` are sent, so an explicit choice reaches the server. `parts` names the part markings the whole must cover. On `process`, every rank floor is worked out against the whole and those parts together, and every proposed fix is proven with them. Context role and whole-marking facts stay in the generated `ProcessingContext` contract.
+A `null` option is left off the request. An empty list and `Boolean.FALSE` are sent, so an explicit choice reaches the server. Choose `role` for a whole or part. A `MarkingDocument` describes the rest of the document. Its `whole` can carry text, assertions or both in a `MarkingInput`. An empty `parts` list still applies document requirements. Leave `parts` unset for a standalone marking. On `process`, every rank floor and proposed fix takes the supplied parts into account.
 
 ## Reading a marking and writing one
 
@@ -198,6 +198,10 @@ List<Suggestion> options = draft.suggestionsFor().get("level").suggestions();
 ```
 
 `renders` holds only the outputs you name, and `suggestionsFor` is there only when you ask for it. Outputs are spelled the way the scheme declares them: a format id here, a `surface/view` address for a scheme that declares surfaces. An error about a token the server could not read may carry `didYouMean()`: when present, it names the concepts the token may have been meant as, so a host can offer them without parsing the message. Its absence says nothing about whether the token was stray text, so a missing hint is never a reason to ignore the token.
+
+A `Suggestion` is a `ConceptSuggestion` with a `conceptId()` or a `PresetSuggestion` with a `presetId()`. Each proposed fix names the error ids it clears in `resolves()`. Look them up in the same result's `errors()`. A fix may leave other errors to address.
+
+Text spans use UTF-8 byte offsets. `Utf8Offsets.slice(text, span)` extracts the range from the exact string the span refers to, including characters outside the basic multilingual plane. On an unread mark, `errors() == null` means the scanner stopped before evaluation. An empty list means it evaluated the mark and found no errors.
 
 `explain` takes what `process` takes, apart from `outputs` and `suggestFor`, and returns the trace instead: what was read, repaired, inferred and found wrong, and what was written.
 
@@ -245,7 +249,7 @@ var checked = source.validate("MARKING");
 List<CategoryView> categories = source.categories();
 ```
 
-The server decides which keys exist. A key the Context does not hold is a 404 `scheme_not_found` on the first call, and it is never answered by the primary scheme. `schemes()` keeps one view per key, and each view's answers are cached on their own.
+The server decides which keys exist. A key the Context does not hold is a 404 `NOT_FOUND` on the first call, and it is never answered by the primary scheme. `schemes()` keeps one view per key, and each view's answers are cached on their own.
 
 ## Recording a guide decision
 
@@ -267,9 +271,9 @@ System.out.println(answer.result().recorded()); // true only when the runtime's 
 System.out.println(answer.result().record().result()); // the marking the decision led to, or null
 ```
 
-A guide audit reports and writes nothing. Each nomination in the evaluation carries the `scopeId()` of the unit it is about (a part, an unmarked span, or `document`) and `covered()`, which is true when that unit's authored marking already meets what the rule calls for. A covered finding is not a question; accepting it cites the rule. Each entry of `guideAssessment().evaluation().units()` reports what the accepted guidance calls for on that unit in `determined()`, `determinedRequiredWhole()` reports what it calls for on the document, and `status()` comes from the audit's own coverage comparisons. Each unmarked span carries its own `scopeId()`. Changing a marking is your application's work: change it in the document, then audit again.
+A guide audit reports and writes nothing. Each nomination in the evaluation carries the `unitId()` of the unit it is about (a part, an unmarked span, or `document`) and `covered()`, which is true when that unit's authored marking already meets what the rule calls for. A covered finding is not a question; accepting it cites the rule. Each entry of `guideAssessment().evaluation().units()` reports what the accepted guidance calls for on that unit in `determined()`, `determinedRequiredWhole()` reports what it calls for on the document, and `status()` comes from the audit's own coverage comparisons. Each unmarked span carries its own `unitId()`. Changing a marking is your application's work: change it in the document, then audit again.
 
-A decision is sent once. Once the request has left, any failure from `decide` other than the runtime's own 4xx refusal (a timeout, a connection that failed or an answer the client cannot read) leaves it unknown whether the runtime wrote the record. `decide` never sends the request again after a failure, so ask again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with detail `unknown-finding`; the runtime's other refusals carry `invalid-document-date`, `invalid-actor` and `invalid-reason`. The runtime judges the actor, the document date and the reason; `audit` and `decide` send them as given.
+A decision is sent once. Once the request has left, any failure from `decide` other than the runtime's own 4xx refusal (a timeout, a connection that failed or an answer the client cannot read) leaves it unknown whether the runtime wrote the record. `decide` never sends the request again after a failure, so ask again only when you want a second record. A decision on a finding the document does not hold is refused as an `InvalidInputException` with `detail().reason()` equal to `unknown-finding`; the runtime's other refusals carry `invalid-document-date`, `invalid-actor` and `invalid-reason`. The runtime judges the actor, the document date and the reason; `audit` and `decide` send them as given.
 
 In a compiled guide result, `rendered()` is only what the marking's own surface writes, and it can be an empty string when the guidance requires nothing of the marking itself. Facts the scheme writes on other declared surfaces are in `surfaces()`, each with its own `rendered()`, `valid()` and `errors()`. Coverage compares only the marking's own facts, and a nomination's `proposedRendered()` follows the same rule. A fact a rule states that no declared output can write is reported as the `fact-not-written` limitation in `limitations()`.
 
@@ -297,8 +301,8 @@ Use `new ContextCacheOptions(true)` to disable response caching for a handle. Th
 `describeContext()` returns what the Context is made of: its scheme and layers, guides, access policy, and crosswalks, each with the version the Context declares and the concrete version that answered. Store those versions with a decision to show later which artifacts produced it.
 
 ```java
-CtxDescribeResponseBody description = context.describeContext();
-for (CtxComponentDescriptor crosswalk : description.crosswalks()) {
+ContextDescription description = context.describeContext();
+for (ContextComponentDescriptor crosswalk : description.crosswalks()) {
     System.out.println(crosswalk.id() + " " + crosswalk.version() + " resolved to " + crosswalk.resolvedVersion());
 }
 ```
@@ -320,7 +324,7 @@ The SDK is a client only. Engine operation belongs to EzClassify's licensed runt
 
 SDK `major.minor` tracks the REST API's `major.minor`; patch versions may differ.
 `client.engineSpecVersion()` reports this client's contract version, while
-`client.ping()` reads the deployment's version and build identity. A major/minor
+`client.ping()` reads the deployment's version. A major/minor
 mismatch logs a one-time warning through `java.util.logging`. Mixed minor
 versions are unsupported.
 
@@ -342,16 +346,18 @@ To run it against your runtime, pass its base URL, Context id and version in `-D
 
 A request the caller builds wrongly, such as a missing required argument, fails before it is sent with `IllegalArgumentException`. A success response that is not what the contract promises, because it is not JSON or lacks a member the contract requires, raises `MalformedResponseException`, a subclass of `EzClassifyClientException` whose `path()` names the missing member, such as `$.result.errors[0].message`. Such an answer is never cached; the next call asks the server again.
 
-A response with a status of 400 or above raises `EzClassifyClientException`. `statusCode()` is the HTTP status, `code()` and `detail()` carry the server's stable error code and sanitized detail when it sent them, and `getMessage()` is the public error text. Classify on the type or on `code()`, not on the message. The refusals worth a branch arrive as subclasses:
+An HTTP error raises `EzClassifyClientException`. Use `statusCode()` and `code()` to decide how to handle it. The code set is open. Unknown codes reach the base exception. `detail()` returns an `ErrorDetail` when supplied, `requestId()` carries the server's `X-Request-Id`, and `getMessage()` returns the public message.
+
+An unpaired surrogate in document text raises `InvalidInputException` before the client sends a request. The client reports `INVALID_INPUT` with `detail().reason()` equal to `invalid-unicode`, `detail().field()` equal to `/text` and `statusCode()` equal to zero.
 
 | Exception | Status and code | What to do |
 | --- | --- | --- |
-| `InvalidInputException` | 400 `INVALID_INPUT` | Fix the request. `detail()` names what was refused when the server can say, such as `query: limit`. |
+| `InvalidInputException` | 400 `INVALID_INPUT` | Fix the request. Check `detail().field()` for a body pointer or `detail().parameter()` for a query or path parameter when supplied. |
 | `BodyLimitException` | 413 `BODY_LIMIT` | The body is over the deployment's size limit. Send less. |
 | `WorkLimitException` | 413 `WORK_LIMIT` | The call reached the deployment's work ceiling and returned nothing. `limit()` names the ceiling, such as `RecognitionLimit.SWEEP`. Send less, such as fewer entries or a shorter document. |
-| `GuideNotFoundException` | 404 `guide_not_found` | The Context holds no guide with the `guideId` you sent, a blank one included. The client sends the id as you give it and leaves the check to the server. An unknown Context or scheme stays the base type. |
-| `ServiceUnavailableException` | 503 | The server is busy, or a source the Context resolves from is down. `retryAfter()` says how long to wait when the server is busy. |
-| `ServerTimeoutException` | 504 | The request ran past the server's own time limit. It may succeed when the server is less busy. |
+| `GuideNotFoundException` | 404 `NOT_FOUND` with `detail().resource().kind()` equal to `guide` | The Context holds no guide with the `guideId` you sent, a blank one included. The client sends the id as you give it and leaves the check to the server. An unknown Context or scheme stays the base type. |
+| `ServiceUnavailableException` | 503 `UNAVAILABLE` | The server is busy, or a source the Context resolves from is down. `retryAfter()` says how long to wait when the server is busy. |
+| `ServerTimeoutException` | 504 `TIMEOUT` | The request ran past the server's own time limit. It may succeed when the server is less busy. |
 
 The server refuses a request with a query parameter or body field its operation does not declare, so a request the client builds never carries one; a 400 means the request is wrong, not that it is worth sending again. The same holds for a 413: the same request gets the same answer. A scan is the exception to `WORK_LIMIT`: one that reaches the ceiling while reading answers with what it read, and its `limits` report how far it got.
 

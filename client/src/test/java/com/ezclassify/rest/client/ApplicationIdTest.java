@@ -81,7 +81,7 @@ class ApplicationIdTest {
                     path,
                     body,
                     "/v1/health",
-                    ClientStubServer.health("1.0.0", "abc")),
+                    ClientStubServer.health("1.0.0")),
                 "1.0.0");
         var first =
             new EzClassifyClient(
@@ -121,7 +121,7 @@ class ApplicationIdTest {
             new ClientStubServer(
                 Map.of(
                     "/v1/health",
-                    ClientStubServer.health("1.0.0", "abc"),
+                    ClientStubServer.health("1.0.0"),
                     "/v1/ctx",
                     "{\"contexts\":[\"sample\"]}",
                     "/v1/ctx/sample",
@@ -152,8 +152,7 @@ class ApplicationIdTest {
   @Test
   void requestsWithoutAnApplicationIdCarryNoHeader() throws Exception {
     try (var stub =
-            new ClientStubServer(
-                Map.of("/v1/health", ClientStubServer.health("1.0.0", "abc")), "1.0.0");
+            new ClientStubServer(Map.of("/v1/health", ClientStubServer.health("1.0.0")), "1.0.0");
         var root = new EzClassifyClient(stub.url())) {
       root.ping();
       assertNull(header(stub, HEADER));
@@ -187,7 +186,7 @@ class ApplicationIdTest {
                     CONTEXT,
                     ClientStubServer.description(CONTEXT),
                     CONTEXT + "/scheme/validate",
-                    "{\"code\":\"ACCESS_DENIED\",\"detail\":\"refused\"}"),
+                    "{\"code\":\"NOT_FOUND\",\"message\":\"Not found.\"}"),
                 "1.0.0");
         var root = new EzClassifyClient(stub.url(), application())) {
       stub.setStatus(CONTEXT + "/scheme/validate", 403);

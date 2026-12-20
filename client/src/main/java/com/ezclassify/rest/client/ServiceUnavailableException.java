@@ -1,5 +1,6 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
 import java.time.Duration;
 
 /**
@@ -15,7 +16,12 @@ import java.time.Duration;
 public final class ServiceUnavailableException extends EzClassifyClientException {
 
   ServiceUnavailableException(
-      int statusCode, String message, String code, String detail, Duration retryAfter) {
-    super(statusCode, message, code, detail, retryAfter);
+      int statusCode,
+      String message,
+      String code,
+      ErrorDetail detail,
+      Duration retryAfter,
+      String requestId) {
+    super(statusCode, message, code, detail, retryAfter, requestId);
   }
 }

@@ -1,5 +1,6 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.Health;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -273,15 +274,14 @@ public final class EzClassifyClient implements AutoCloseable {
   }
 
   /**
-   * Ping the live REST API and return its engine version and build identity.
+   * Ping the live REST API and read its engine, OpenAPI and ABI versions.
    *
-   * @return live runtime version and build identity
+   * @return the live runtime health response
    */
-  public PingResult ping() {
+  public Health ping() {
     JsonObject response = getJson("/v1/health");
-    String engineVersion = Json.optString(response, "engineVersion", "");
-    String engineSha = Json.optString(response, "engineSha", "");
-    String gitTag = Json.optString(response, "gitTag", "");
+    Health health = WireJson.fromTree(response, Health.class);
+    String engineVersion = health.engineVersion();
     if (!majorMinor(SpecVersion.CLIENT_SPEC_VERSION).equals(majorMinor(engineVersion))
         && versionWarnEmitted.compareAndSet(false, true)) {
       LOG.warning(
@@ -291,7 +291,7 @@ public final class EzClassifyClient implements AutoCloseable {
                       + " Mixed minor versions are unsupported.",
                   SpecVersion.CLIENT_SPEC_VERSION, engineVersion));
     }
-    return new PingResult(engineVersion, engineSha, gitTag);
+    return health;
   }
 
   @Override

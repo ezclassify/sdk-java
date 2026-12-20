@@ -241,7 +241,7 @@ final class CacheReplayTransport implements AutoCloseable {
         synchronized (lock) {
           unmatched.add(exchange.getRequestMethod() + " " + raw + " " + body);
         }
-        send(exchange, new Response(500, Map.of(), "{\"error\":\"unrecorded request\"}"));
+        send(exchange, new Response(500, Map.of(), "{\"message\":\"unrecorded request\"}"));
         return;
       }
       holdIfGated(recorded.id());

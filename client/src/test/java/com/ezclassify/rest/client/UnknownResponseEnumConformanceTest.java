@@ -69,13 +69,14 @@ class UnknownResponseEnumConformanceTest {
     routes.put(CTX, ClientStubServer.description(CTX));
     routes.put(
         CTX + "/document/audit",
-        envelope(
-            RESOLUTION,
-            "{\"markingRequirements\":{\"whole\":true,\"part\":true},"
-                + "\"whole\":null,\"wholes\":[],\"wholeValidation\":null,\"parts\":[],"
-                + "\"wholeCoversParts\":null,\"unmarkedSpans\":[],\"proceduralFlags\":[],"
-                + "\"overallVerdict\":\"needs-review\",\"vocabulary\":null,"
-                + "\"documentDigest\":\"sha256:doc\",\"guideAssessment\":null,\"limitations\":[]}"));
+        "{\"resolution\":"
+            + RESOLUTION
+            + ",\"responseProjection\":{\"profile\":\"full\",\"detailsComplete\":true,\"omittedFields\":[],\"counts\":{\"nominations\":0,\"guideUnits\":0,\"evidenceSpans\":0}},\"result\":"
+            + "{\"markingRequirements\":{\"whole\":true,\"part\":true},"
+            + "\"whole\":null,\"wholes\":[],\"wholeValidation\":null,\"parts\":[],"
+            + "\"wholeCoversParts\":null,\"unmarkedSpans\":[],\"proceduralFlags\":[],"
+            + "\"overallVerdict\":\"needs-review\",\"vocabulary\":null,"
+            + "\"documentDigest\":\"sha256:doc\",\"guideAssessment\":null,\"limitations\":[]}}");
     routes.put(
         CTX + "/scheme/process",
         envelope(
@@ -87,14 +88,14 @@ class UnknownResponseEnumConformanceTest {
                 + ","
                 + "\"assertions\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\","
                 + "\"confidence\":\"probable\",\"source\":\"parse\"}],"
-                + "\"errors\":[{\"constraintId\":\"c1\",\"message\":\"m\"}],"
+                + "\"errors\":[{\"id\":\"e1\",\"kind\":\"rule\",\"ruleId\":\"c1\",\"message\":\"m\"}],"
                 + "\"warnings\":[{\"kind\":\"advisory\",\"message\":\"w\"}]}"));
     routes.put(
         CTX + "/scheme/aggregate",
         envelope(
             RESOLUTION,
             "{\"valid\":true,\"rendered\":\"H\",\"assertions\":[],\"errors\":[],\"warnings\":[],"
-                + "\"appliedFixes\":[],\"proposedFixes\":[],\"notices\":[]}"));
+                + "\"appliedFixes\":[],\"notices\":[]}"));
     routes.put(
         CTX + "/scheme/diff",
         envelope(
@@ -285,8 +286,6 @@ class UnknownResponseEnumConformanceTest {
 
   @Test
   void aProcessedAssertionTravelsBackToAccessCheckUnchanged() throws IOException {
-    // Every field the server sent goes back, byte for byte: dropping a field would change the
-    // data assertion on access check. The fixture is in record component order.
     String assertion =
         "{\"categoryId\":\"level\",\"conceptId\":\"L_H\",\"confidence\":\"certain\","
             + "\"replacedConceptId\":\"L_OLD\",\"source\":\"parse\",\"sourceRule\":\"r1\","
@@ -314,7 +313,7 @@ class UnknownResponseEnumConformanceTest {
       ctx.access().check(data, Map.of("clearance", "H"));
 
       JsonObject sent = JsonParser.parseString(local.lastRequest().body()).getAsJsonObject();
-      assertEquals(assertion, sent.getAsJsonArray("assertions").get(0).toString());
+      assertEquals(JsonParser.parseString(assertion), sent.getAsJsonArray("assertions").get(0));
     }
   }
 }
