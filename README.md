@@ -65,6 +65,7 @@ The `capco-demo` Context on the developer runtime is a demo subset of CAPCO. It 
 ```java
 import com.ezclassify.rest.client.EzClassifyClient;
 import com.ezclassify.rest.client.EzClassifyContext;
+import com.ezclassify.rest.contract.AccessRuleResult;
 import java.util.List;
 import java.util.Map;
 
@@ -87,7 +88,9 @@ public class CapcoDemo {
                     Map.of("clearance", "SECRET", "nationality", "GBR")).result();
             System.out.println("granted=" + decision.granted());
             for (var rule : decision.rules()) {
-                if (!rule.skipped()) System.out.println("  " + rule.name() + ": " + rule.granted());
+                if (!AccessRuleResult.Outcome.NOT_APPLICABLE.equals(rule.outcome())) {
+                    System.out.println("  " + rule.name() + ": " + rule.outcome().toWire());
+                }
             }
         }
     }
@@ -98,11 +101,12 @@ public class CapcoDemo {
 SECRET//NOFORN valid=true
 SECRET//REL TO USA, GBR
 granted=false
-  Clearance level: true
-  NOFORN: USA nationality claim required (demo): false
+  Clearance level: granted
+  NOFORN: USA nationality claim required (demo): denied
+  Foreign disclosure: USA, or named on the REL TO or DISPLAY ONLY list (demo): denied
 ```
 
-A SECRET-cleared user with a GBR nationality claim is denied a NOFORN document.
+The reader meets the clearance level. The demo policy denies access because the reader has a GBR nationality claim and the document carries NOFORN with no foreign release authorization.
 
 ### Swap to your runtime
 
@@ -409,7 +413,7 @@ try (var client = new EzClassifyClient("http://localhost:3000")) {
     var decision = ctx.access().checkByMarking("CONFIDENTIAL", Map.of()).result();
     System.out.println("granted=" + decision.granted());
     for (var rule : decision.rules()) {
-        System.out.println(rule.rule().ruleId() + " " + rule.granted() + " " + rule.reason());
+        System.out.println(rule.rule().ruleId() + " " + rule.outcome().toWire() + (rule.reason() == null ? "" : " " + rule.reason()));
     }
 } catch (EzClassifyClientException error) {
     System.err.println("Integration request failed: " + error.statusCode() + " " + error.getMessage());
