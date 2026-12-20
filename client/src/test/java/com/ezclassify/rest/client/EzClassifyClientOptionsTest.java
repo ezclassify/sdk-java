@@ -56,7 +56,7 @@ class EzClassifyClientOptionsTest {
 
   private static ClientStubServer stub() throws Exception {
     Map<String, String> routes = new HashMap<>();
-    routes.put("/v1/health", ClientStubServer.health("1.0.0", "abc"));
+    routes.put("/v1/health", ClientStubServer.health("1.0.0"));
     routes.put("/v1/ctx", "{\"contexts\":[\"sample\"]}");
     routes.put(CONTEXT, ClientStubServer.description(CONTEXT));
     routes.put(VALIDATE, VALID);
@@ -127,17 +127,20 @@ class EzClassifyClientOptionsTest {
     try (var stub = stub();
         var client = new EzClassifyClient(stub.url(), null, listening(seen))) {
       var context = client.context("sample", "1.0.0", new ContextCacheOptions(true));
-      stub.setResponse(VALIDATE, "{\"code\":\"INVALID_INPUT\",\"detail\":\"bad\"}");
+      stub.setResponse(VALIDATE, "{\"code\":\"INVALID_INPUT\",\"message\":\"Invalid input.\"}");
       stub.setStatus(VALIDATE, 400);
       stub.setHeader(VALIDATE, REQUEST_ID, "req-bad");
       seen.clear();
       var error =
           assertThrows(InvalidInputException.class, () -> context.scheme().validate("text"));
       assertEquals(400, error.statusCode());
+      assertEquals("req-bad", error.requestId());
       assertEquals(1, seen.size());
       assertEquals(400, seen.get(0).statusCode());
       assertEquals("req-bad", seen.get(0).headers().firstValue(REQUEST_ID).orElseThrow());
 
+      stub.setResponse(
+          "/v1/health", "{\"code\":\"UNAVAILABLE\",\"message\":\"Service unavailable.\"}");
       stub.setStatus("/v1/health", 503);
       stub.setHeader("/v1/health", REQUEST_ID, "req-down");
       seen.clear();
@@ -188,6 +191,8 @@ class EzClassifyClientOptionsTest {
         var client = new EzClassifyClient(stub.url(), null, options)) {
       assertSame(thrown, assertThrows(IllegalStateException.class, client::ping));
 
+      stub.setResponse(
+          "/v1/health", "{\"code\":\"UNAVAILABLE\",\"message\":\"Service unavailable.\"}");
       stub.setStatus("/v1/health", 503);
       var failure = assertThrows(ServiceUnavailableException.class, client::ping);
       assertEquals(List.of(thrown), List.of(failure.getSuppressed()));

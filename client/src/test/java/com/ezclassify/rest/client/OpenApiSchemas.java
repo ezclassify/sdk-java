@@ -52,6 +52,7 @@ final class OpenApiSchemas {
   private static final Set<String> ANNOTATIONS =
       Set.of(
           "description",
+          "discriminator",
           "title",
           "default",
           "example",
@@ -334,7 +335,7 @@ final class OpenApiSchemas {
   }
 
   /**
-   * Validate a body against a named component schema, such as {@code RateLimitError}, with every
+   * Validate a body against a named component schema, such as {@code ErrorResponse}, with every
    * object that declares its members closed; returns one message per violation, empty when valid.
    */
   List<String> validateComponent(String name, JsonElement body) {
@@ -469,9 +470,22 @@ final class OpenApiSchemas {
             }
           }
         }
+        case "uniqueItems" -> {
+          if (argument.getAsBoolean() && value.isJsonArray()) {
+            var seen = new java.util.HashSet<JsonElement>();
+            for (JsonElement item : value.getAsJsonArray()) {
+              if (!seen.add(item)) errors.add(at + ": duplicate array item");
+            }
+          }
+        }
         case "minItems" -> {
           if (value.isJsonArray() && value.getAsJsonArray().size() < argument.getAsInt()) {
             errors.add(at + ": fewer than " + argument + " items");
+          }
+        }
+        case "maxItems" -> {
+          if (value.isJsonArray() && value.getAsJsonArray().size() > argument.getAsInt()) {
+            errors.add(at + ": more than " + argument + " items");
           }
         }
         case "minimum" -> {
@@ -514,12 +528,31 @@ final class OpenApiSchemas {
             errors.add(at + ": " + value + " does not match " + argument);
           }
         }
-        case "anyOf" -> {
-          boolean any = false;
+        case "anyOf", "oneOf" -> {
+          int matches = 0;
           for (JsonElement branch : argument.getAsJsonArray()) {
-            any |= passes(value, branch, at, closed);
+            if (passes(value, branch, at, closed)) matches++;
           }
-          if (!any) errors.add(at + ": " + value + " matches none of the anyOf branches");
+          if (matches == 0 || keyword.equals("oneOf") && matches != 1)
+            errors.add(at + ": " + value + " matches " + matches + " branches of " + keyword);
+        }
+        case "dependentRequired" -> {
+          if (value.isJsonObject()) {
+            JsonObject object = value.getAsJsonObject();
+            for (var dependency : argument.getAsJsonObject().entrySet()) {
+              if (!object.has(dependency.getKey())) continue;
+              for (JsonElement name : dependency.getValue().getAsJsonArray()) {
+                if (!object.has(name.getAsString()))
+                  errors.add(
+                      at
+                          + ": property '"
+                          + dependency.getKey()
+                          + "' requires '"
+                          + name.getAsString()
+                          + "'");
+              }
+            }
+          }
         }
         case "not" -> {
           if (passes(value, argument, at, closed)) {

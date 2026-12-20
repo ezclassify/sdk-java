@@ -5,38 +5,43 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.ezclassify.rest.contract.AccessDecision;
 import com.ezclassify.rest.contract.AccessRequirementsDescription;
 import com.ezclassify.rest.contract.AccessRuleDescription;
+import com.ezclassify.rest.contract.AccessRuleResult;
 import com.ezclassify.rest.contract.AggregateResult;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
+import com.ezclassify.rest.contract.ChangeAction;
 import com.ezclassify.rest.contract.CheckCoverageResult;
 import com.ezclassify.rest.contract.ConceptDescription;
 import com.ezclassify.rest.contract.ConceptNoticeType;
+import com.ezclassify.rest.contract.ConceptSuggestion;
 import com.ezclassify.rest.contract.ConceptView;
 import com.ezclassify.rest.contract.ContextCrosswalkDescriptor;
 import com.ezclassify.rest.contract.ContextCrosswalkTranslationResult;
 import com.ezclassify.rest.contract.ContextDocumentAuditResult;
+import com.ezclassify.rest.contract.CrosswalkCompletedTranslationResult;
 import com.ezclassify.rest.contract.DiffResult;
 import com.ezclassify.rest.contract.DocumentAuditReport;
 import com.ezclassify.rest.contract.DocumentOverallVerdict;
 import com.ezclassify.rest.contract.DocumentResponseProfile;
 import com.ezclassify.rest.contract.EvaluationResult;
 import com.ezclassify.rest.contract.ExplanationTrace;
-import com.ezclassify.rest.contract.FixAction;
 import com.ezclassify.rest.contract.GuideBreakdownEntry;
-import com.ezclassify.rest.contract.GuideRuleSelection;
 import com.ezclassify.rest.contract.GuideScanResult;
-import com.ezclassify.rest.contract.GuideViewResponse;
+import com.ezclassify.rest.contract.GuideSelection;
+import com.ezclassify.rest.contract.GuideStructuralView;
+import com.ezclassify.rest.contract.MarkingDocument;
+import com.ezclassify.rest.contract.MarkingInput;
 import com.ezclassify.rest.contract.Notice;
 import com.ezclassify.rest.contract.ProcessResult;
-import com.ezclassify.rest.contract.ProcessingContext;
 import com.ezclassify.rest.contract.ProcessingRole;
 import com.ezclassify.rest.contract.RecognitionCorrectionReason;
 import com.ezclassify.rest.contract.RecognitionStatus;
 import com.ezclassify.rest.contract.RenderPreservation;
-import com.ezclassify.rest.contract.ScanResponseBody;
+import com.ezclassify.rest.contract.ScanDocumentMarkings;
+import com.ezclassify.rest.contract.ScanOutcome;
 import com.ezclassify.rest.contract.ScanResult;
 import com.ezclassify.rest.contract.ScanStatus;
-import com.ezclassify.rest.contract.SchemeViewResponse;
+import com.ezclassify.rest.contract.SchemeStructuralView;
 import com.ezclassify.rest.contract.SuggestResult;
 import com.ezclassify.rest.contract.Term;
 import com.ezclassify.rest.contract.ValidateResult;
@@ -93,7 +98,7 @@ class ContextRemoteTest {
 
   /** A complete suggestion for the HIGH level, as suggest and process both answer it. */
   private static final String SUGGEST_HIGH =
-      "{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"label\":\"H\",\"description\":\"The high level\","
+      "{\"kind\":\"concept\",\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"label\":\"H\",\"description\":\"The high level\","
           + "\"name\":\"High\",\"views\":{\"default\":\"H\"},\"group\":\"Level\",\"selected\":%s,\"order\":0}";
 
   private static final Map<String, String> ROUTES = new HashMap<>();
@@ -103,11 +108,11 @@ class ContextRemoteTest {
         "/scheme/process",
         "{\"assertions\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"confidence\":\"certain\",\"source\":\"parse\",\"value\":\"A&B\"}],"
             + "\"valid\":true,\"inputWasValid\":false,\"errors\":[],\"warnings\":[],"
-            + "\"appliedFixes\":[{\"ruleId\":\"_recognition_case\",\"action\":\"reorder\",\"message\":\"Read `h` as `H` (case).\"}],"
+            + "\"appliedFixes\":[{\"kind\":\"recognition-case\",\"action\":\"reorder\",\"message\":\"Read `h` as `H` (case).\"}],"
             + "\"rendered\":\"H\","
             + ASSESSMENT_OF_H
-            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/long\",\"role\":\"whole\",\"surface\":\"marking\",\"unmatched\":[],"
-            + "\"corrections\":[{\"start\":0,\"end\":1,\"original\":\"h\",\"replacement\":\"H\",\"reason\":\"case\"}]},"
+            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/long\",\"role\":\"whole\",\"scope\":\"marking\",\"unmatched\":[],"
+            + "\"corrections\":[{\"span\":{\"start\":0,\"end\":1},\"original\":\"h\",\"replacement\":\"H\",\"reason\":\"case\"}]},"
             + "\"notices\":[{\"conceptId\":\"ORG\",\"conceptName\":\"Organization Only\",\"type\":\"warning\",\"text\":\"controlled\",\"required\":true}],"
             + "\"proposedFixes\":[],"
             + "\"renders\":{\"marking/long\":{\"rendered\":\"H\","
@@ -125,8 +130,8 @@ class ContextRemoteTest {
         "/scheme/validate",
         "{\"valid\":false,\"rendered\":\"H\",\"inputWasValid\":false,\"assertions\":[],\"warnings\":[],\"appliedFixes\":[],"
             + ASSESSMENT_OF_NOTHING
-            + ",\"recognition\":{\"status\":\"partial\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"surface\":\"marking\",\"unmatched\":[{\"start\":2,\"end\":6,\"text\":\"HGIH\"}]},"
-            + "\"errors\":[{\"constraintId\":\"_unmatched_token\",\"message\":\"bad\",\"didYouMean\":[\"L_H\"]}],\"notices\":[]}");
+            + ",\"recognition\":{\"status\":\"partial\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"scope\":\"marking\",\"unmatched\":[{\"span\":{\"start\":2,\"end\":6},\"text\":\"HGIH\"}]},"
+            + "\"errors\":[{\"id\":\"e1\",\"kind\":\"unmatched-token\",\"message\":\"bad\",\"didYouMean\":[{\"categoryId\":\"level\",\"conceptId\":\"L_H\"}]}],\"notices\":[]}");
     ROUTES.put(
         "/scheme/explain",
         "{\"input\":\"HIGH\",\"schemeId\":\"s\",\"entries\":[{\"stage\":\"infer\",\"action\":\"add\",\"detail\":\"Added STAFF: HIGH requires it.\",\"conceptId\":\"STAFF\",\"ruleId\":\"high-needs-staff\",\"triggerConceptIds\":[\"L_H\"]}],"
@@ -145,16 +150,16 @@ class ContextRemoteTest {
     ROUTES.put(
         "/scheme/aggregate",
         "{\"valid\":true,\"rendered\":\"H\",\"assertions\":[],\"errors\":[],\"warnings\":[],"
-            + "\"appliedFixes\":[],\"proposedFixes\":[],"
+            + "\"appliedFixes\":[],"
             + "\"notices\":[{\"conceptId\":\"ORG\",\"conceptName\":\"Organization Only\",\"type\":\"warning\",\"text\":\"controlled\",\"required\":true}]}");
     ROUTES.put(
         "/scheme/scan",
-        "{\"results\":[{\"marking\":\"H\",\"start\":5,\"end\":6,\"type\":\"marking/short\",\"wrapped\":true,\"role\":\"part\",\"result\":{\"valid\":true,\"rendered\":\"H\",\"inputWasValid\":true,\"assertions\":[],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],"
+        "{\"results\":[{\"marking\":\"H\",\"span\":{\"start\":5,\"end\":6},\"defaultOutputFormat\":\"marking/short\",\"wrapped\":true,\"role\":\"part\",\"proposedFixes\":[],\"validation\":{\"valid\":true,\"rendered\":\"H\",\"inputWasValid\":true,\"assertions\":[],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],"
             + ASSESSMENT_OF_NOTHING
-            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"surface\":\"marking\",\"unmatched\":[]},\"notices\":[]}}],\"unread\":[],\"unmarked\":[{\"start\":0,\"end\":4}],\"limits\":{\"status\":\"complete\",\"regionsFound\":1}}");
+            + ",\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/short\",\"role\":\"part\",\"scope\":\"marking\",\"unmatched\":[]},\"notices\":[]}}],\"unread\":[],\"unmarked\":[{\"start\":0,\"end\":4}],\"limits\":{\"status\":\"complete\",\"regionsFound\":1}}");
     ROUTES.put(
         "/scheme/render",
-        "{\"result\":\"LEVEL-HIGH\",\"assessment\":{\"emitted\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"value\":\"A&B\"}],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]}}");
+        "{\"rendered\":\"LEVEL-HIGH\",\"assessment\":{\"emitted\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"value\":\"A&B\"}],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]}}");
     ROUTES.put(
         "/scheme/check-coverage",
         "{\"covered\":false,\"missing\":[],\"missingLabels\":[\"TS\"],\"excess\":[],\"excessLabels\":[],\"rendered\":\"TS\"}");
@@ -178,25 +183,19 @@ class ContextRemoteTest {
             + "{\"id\":\"L_L\",\"name\":\"Low\",\"views\":{\"default\":\"L\"},\"categories\":[\"level\"],\"parents\":[],\"position\":1,\"aliases\":[]}]");
     ROUTES.put(
         "/guide/scan",
-        "[{\"rule\":{\"id\":\"r1\",\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"}},\"matchedKeywords\":[\"secret\"],\"spans\":[{\"keyword\":\"secret\",\"start\":0,\"end\":6}],\"guideId\":\"g1\",\"provenance\":{\"providerId\":\"broker:guide-rule:srcref:x\",\"attribution\":{\"name\":\"Guide source\",\"license\":\"internal\"},\"reproducibility\":\"reproducible\",\"snapshotId\":\"snap-9\"}}]");
+        "[{\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"},\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"matchedKeywords\":[\"secret\"],\"spans\":[{\"span\":{\"start\":0,\"end\":6},\"label\":\"secret\"}],\"guideId\":\"g1\"}]");
     ROUTES.put(
         "/guide/evaluate",
-        "{\"aggregatedMarking\":\"H\",\"selectedRules\":[{\"id\":\"r1\",\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"}}],\"activeComputedRules\":[],\"effectiveMarkings\":[\"H\"],\"guideId\":\"g1\","
-            + "\"breakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},"
-            + "\"isComputed\":false,\"wasOverridden\":true,\"guideId\":\"g1\",\"overriddenBy\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r2\",\"ruleDigest\":\"sha256:r2\"}}],"
-            + "\"contributingBreakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},"
-            + "\"isComputed\":true,\"wasOverridden\":false}]}");
+        "{\"selectedRules\":[{\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"},\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"}}],\"activeComputedRules\":[],\"breakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},\"isComputed\":false,\"wasOverridden\":true,\"overriddenBy\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r2\",\"ruleDigest\":\"sha256:r2\"}}],\"contributingBreakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},\"isComputed\":true,\"wasOverridden\":false}],\"targets\":[{\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:s\"},\"rendered\":\"H\",\"effectiveMarkings\":[\"H\"],\"explanations\":[]}]}");
     ROUTES.put(
         "/guide/view",
-        "{\"id\":\"g1\",\"name\":\"Guide\",\"description\":\"\",\"marking\":\"H\",\"categories\":[],\"uncategorized\":[{\"id\":\"r1\","
-            + "\"name\":\"Rule 1\",\"outcomeText\":\"marks H\",\"isComputed\":false,\"matcherLabels\":[],"
-            + "\"dependsOn\":[],\"dependsOnNames\":[],\"overrides\":[],\"overrideNames\":[]}]}");
+        "{\"id\":\"g1\",\"name\":\"Guide\",\"description\":\"\",\"marking\":\"H\",\"categories\":[],\"uncategorized\":[{\"name\":\"Rule 1\",\"outcomeText\":\"marks H\",\"isComputed\":false,\"matcherLabels\":[],\"dependsOn\":[],\"overrides\":[],\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"}}]}");
     ROUTES.put(
         "/access/check",
-        "{\"granted\":true,\"provenance\":{\"providerId\":\"broker:access-rule:srcref:x\",\"attribution\":{\"name\":\"Policy source\",\"license\":\"internal\",\"licenseUrl\":null,\"citation\":\"Policy source snapshot\"},\"reproducibility\":\"reproducible\",\"snapshotId\":\"snap-7\",\"locator\":\"memory://access\"},\"rules\":[{\"activation\":{\"matched\":true,\"assertions\":[],\"contextPaths\":[]},\"comparisons\":[{\"left\":{\"source\":\"subject\",\"path\":\"clearance\",\"categoryId\":null,\"assertions\":[],\"value\":\"HIGH\"},\"operator\":\"equals\",\"right\":{\"source\":\"literal\",\"path\":null,\"categoryId\":null,\"assertions\":[],\"value\":\"HIGH\"},\"matched\":true,\"missing\":[]}],\"granted\":true,\"name\":\"Clr\",\"reason\":\"clearance matched\",\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\",\"source\":{\"providerId\":\"broker:access-rule:srcref:x\",\"reproducibility\":\"reproducible\",\"snapshotId\":\"snap-7\"}},\"ruleIndex\":0,\"skipped\":false}],\"warnings\":[]}");
+        "{\"granted\":true,\"rules\":[{\"outcome\":\"granted\",\"reason\":\"clearance matched\",\"name\":\"Clr\",\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"}}],\"warnings\":[]}");
     ROUTES.put(
         "/access/describe-requirements",
-        "{\"marking\":\"RED//ORG\",\"assertions\":[],\"assertionDisplays\":[],\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"appliedRules\":[{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\",\"source\":null}],\"rules\":[],\"combinedRequirementText\":\"Org members only\",\"combinedAttributesNeeded\":[\"membership\"],\"lines\":[]}");
+        "{\"marking\":\"RED//ORG\",\"assertions\":[],\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"appliedRules\":[{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\",\"source\":null}],\"rules\":[],\"combinedRequirementText\":\"Org members only\",\"combinedAttributesNeeded\":[\"membership\"],\"lines\":[]}");
     ROUTES.put(
         "/access/rules",
         "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"name\":\"ORG\",\"requirementText\":\"Org members only\",\"attributesNeeded\":[\"membership\"],\"dependsOn\":[],\"overrides\":[],\"lines\":[]}]}");
@@ -231,27 +230,28 @@ class ContextRemoteTest {
 
   @Test
   void factsSuggestionsSendOnlyAssertionsAndKeepExplicitFalse() {
-    var fact = new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "user", null, null);
+    var fact =
+        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
     connect()
         .scheme()
         .suggest(
             List.of(fact),
             FactsSuggestOptions.builder()
                 .outputFormat("marking/long")
-                .surface("marking")
+                .scope("marking")
                 .filter("high")
                 .includeGated(false)
                 .build());
     var body = JsonParser.parseString(lastBody).getAsJsonObject();
-    assertFalse(body.has("input"));
+    assertFalse(body.has("marking"));
     assertFalse(body.has("inputFormat"));
     assertEquals(ContextJson.assertionArray(List.of(fact)), body.getAsJsonArray("assertions"));
     assertEquals("marking/long", body.get("outputFormat").getAsString());
-    assertEquals("marking", body.get("surface").getAsString());
+    assertEquals("marking", body.get("scope").getAsString());
     assertEquals("high", body.get("filter").getAsString());
     assertFalse(body.get("includeGated").getAsBoolean());
     assertEquals(
-        java.util.Set.of("assertions", "outputFormat", "surface", "filter", "includeGated"),
+        java.util.Set.of("assertions", "outputFormat", "scope", "filter", "includeGated"),
         body.keySet());
   }
 
@@ -259,8 +259,8 @@ class ContextRemoteTest {
   void textSuggestionsKeepExplicitFalseWithoutFactsAndScanSendsOnlyDeclaredFields() {
     connect().scheme().suggest("H", SuggestOptions.builder().includeGated(false).build());
     var suggestions = JsonParser.parseString(lastBody).getAsJsonObject();
-    assertEquals(java.util.Set.of("input", "includeGated"), suggestions.keySet());
-    assertEquals("H", suggestions.get("input").getAsString());
+    assertEquals(java.util.Set.of("marking", "includeGated"), suggestions.keySet());
+    assertEquals("H", suggestions.get("marking").getAsString());
     assertFalse(suggestions.get("includeGated").getAsBoolean());
     connect()
         .scheme()
@@ -276,14 +276,20 @@ class ContextRemoteTest {
         .scheme()
         .scan(
             "doc H",
-            ScanOptions.builder().documentWhole("H").documentParts(List.of("A", "B")).build());
+            ScanOptions.builder()
+                .document(new ScanDocumentMarkings(new MarkingInput("H", null), List.of("A", "B")))
+                .build());
     JsonObject document =
         JsonParser.parseString(lastBody).getAsJsonObject().getAsJsonObject("document");
-    assertEquals("H", document.get("whole").getAsString());
+    assertEquals("H", document.getAsJsonObject("whole").get("marking").getAsString());
     assertEquals(List.of("A", "B"), ContextJson.stringList(document.getAsJsonArray("parts")));
 
     // A document with only part markings outside the text sends no whole.
-    connect().scheme().scan("doc H", ScanOptions.builder().documentParts(List.of("A")).build());
+    connect()
+        .scheme()
+        .scan(
+            "doc H",
+            ScanOptions.builder().document(new ScanDocumentMarkings(null, List.of("A"))).build());
     document = JsonParser.parseString(lastBody).getAsJsonObject().getAsJsonObject("document");
     assertEquals(java.util.Set.of("parts"), document.keySet());
   }
@@ -457,7 +463,7 @@ class ContextRemoteTest {
     assertEquals("H", r.rendered());
     assertEquals(1, r.assertions().size());
     assertEquals("A&B", r.assessment().emitted().get(0).value());
-    assertEquals(FixAction.REORDER, r.appliedFixes().get(0).action());
+    assertEquals(ChangeAction.REORDER, r.appliedFixes().get(0).action());
     // For a scheme that declares surfaces, recognition reports the view the text was read as, by
     // its output address, and the role that view states.
     assertEquals("marking/long", r.recognition().inputFormat());
@@ -468,8 +474,8 @@ class ContextRemoteTest {
     assertEquals("(H)", r.renders().get("marking/short").rendered());
     assertEquals("A&B", r.renders().get("marking/long").assessment().emitted().get(0).value());
     SuggestResult level = r.suggestionsFor().get("level");
-    assertEquals("L_H", level.suggestions().get(0).conceptId());
-    assertTrue(level.suggestions().get(0).selected());
+    assertEquals("L_H", ((ConceptSuggestion) level.suggestions().get(0)).conceptId());
+    assertTrue(((ConceptSuggestion) level.suggestions().get(0)).selected());
     // The process result carries the notices for its own assertions, so a caller that needs them
     // does not follow up with the standalone notices call.
     assertEquals(1, r.notices().size());
@@ -478,7 +484,7 @@ class ContextRemoteTest {
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/process", lastPath);
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"h\",\"outputs\":[\"marking/long\",\"marking/short\"],"
+            "{\"marking\":\"h\",\"outputs\":[\"marking/long\",\"marking/short\"],"
                 + "\"suggestFor\":[\"level\"]}"),
         JsonParser.parseString(lastBody));
   }
@@ -486,21 +492,21 @@ class ContextRemoteTest {
   @Test
   void schemeProcessSendsOutputsAndSuggestForOnlyWhenNamed() {
     connect().scheme().process("H");
-    assertEquals(JsonParser.parseString("{\"input\":\"H\"}"), JsonParser.parseString(lastBody));
+    assertEquals(JsonParser.parseString("{\"marking\":\"H\"}"), JsonParser.parseString(lastBody));
 
     // An empty list is a choice the caller made, so it reaches the server as one.
     connect()
         .scheme()
         .process("H", ProcessOptions.builder().outputs(List.of()).suggestFor(List.of()).build());
     assertEquals(
-        JsonParser.parseString("{\"input\":\"H\",\"outputs\":[],\"suggestFor\":[]}"),
+        JsonParser.parseString("{\"marking\":\"H\",\"outputs\":[],\"suggestFor\":[]}"),
         JsonParser.parseString(lastBody));
   }
 
   @Test
   void schemeProcessSendsTypedTextAndChosenFactsTogether() {
     Assertion chosen =
-        new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "user", null, null);
+        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
     connect()
         .scheme()
         .process(
@@ -508,48 +514,47 @@ class ContextRemoteTest {
             ProcessOptions.builder()
                 .inputFormat("marking/long")
                 .outputFormat("marking/short")
-                .surface("marking")
+                .scope("marking")
                 .assertions(List.of(chosen))
                 .build());
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"h//\",\"inputFormat\":\"marking/long\","
-                + "\"outputFormat\":\"marking/short\",\"surface\":\"marking\","
+            "{\"marking\":\"h//\",\"inputFormat\":\"marking/long\","
+                + "\"outputFormat\":\"marking/short\",\"scope\":\"marking\","
                 + "\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"L_H\","
                 + "\"confidence\":\"certain\",\"source\":\"user\"}]}"),
         JsonParser.parseString(lastBody));
   }
 
   @Test
-  void schemeProcessSendsTheProcessingContextInItsWireShape() {
-    ProcessingContext part =
-        new ProcessingContext(ProcessingRole.PART, new ProcessingContext.PartOf("H//A", null));
-    connect().scheme().process("H", ProcessOptions.builder().context(part).build());
+  void schemeProcessSendsTheRoleAndContainingWhole() {
+    MarkingDocument part = new MarkingDocument(new MarkingInput("H//A", null), null);
+    connect()
+        .scheme()
+        .process("H", ProcessOptions.builder().role(ProcessingRole.PART).document(part).build());
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"H\",\"context\":{\"role\":\"part\",\"partOf\":{\"rendered\":\"H//A\"}}}"),
+            "{\"marking\":\"H\",\"role\":\"part\",\"document\":{\"whole\":{\"marking\":\"H//A\"}}}"),
         JsonParser.parseString(lastBody));
 
-    ProcessingContext whole = new ProcessingContext(ProcessingRole.WHOLE, null);
-    connect().scheme().process("H", ProcessOptions.builder().context(whole).build());
+    ProcessingRole whole = ProcessingRole.WHOLE;
+    connect().scheme().process("H", ProcessOptions.builder().role(whole).build());
     assertEquals(
-        JsonParser.parseString("{\"input\":\"H\",\"context\":{\"role\":\"whole\"}}"),
+        JsonParser.parseString("{\"marking\":\"H\",\"role\":\"whole\"}"),
         JsonParser.parseString(lastBody));
   }
 
   @Test
-  void schemeProcessSendsThePartOfAssertionsInTheirFullWireShape() {
-    // partOf.assertions is populated by the engine but forwardable verbatim; each entry is the
-    // full Assertion shape, not the narrower projection assertionArray() sends for `assertions`.
+  void schemeProcessSendsWholeAssertionsWithWholeText() {
     Assertion carried =
-        new Assertion("level", "HIGH", AssertionConfidence.CERTAIN, null, "parse", null, "H");
-    ProcessingContext part =
-        new ProcessingContext(
-            ProcessingRole.PART, new ProcessingContext.PartOf("H//A", List.of(carried)));
-    connect().scheme().process("H", ProcessOptions.builder().context(part).build());
+        new Assertion("HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null);
+    MarkingDocument part = new MarkingDocument(new MarkingInput("H//A", List.of(carried)), null);
+    connect()
+        .scheme()
+        .process("H", ProcessOptions.builder().role(ProcessingRole.PART).document(part).build());
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"H\",\"context\":{\"role\":\"part\",\"partOf\":{\"rendered\":\"H//A\","
+            "{\"marking\":\"H\",\"role\":\"part\",\"document\":{\"whole\":{\"marking\":\"H//A\","
                 + "\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"HIGH\","
                 + "\"confidence\":\"certain\",\"source\":\"parse\",\"value\":\"H\"}]}}}"),
         JsonParser.parseString(lastBody));
@@ -557,13 +562,18 @@ class ContextRemoteTest {
 
   @Test
   void schemeProcessSendsPartsAndOmitsThemWhenNull() {
-    connect().scheme().process("H//A", ProcessOptions.builder().parts(List.of("H//B")).build());
+    connect()
+        .scheme()
+        .process(
+            "H//A",
+            ProcessOptions.builder().document(new MarkingDocument(null, List.of("H//B"))).build());
     assertEquals(
-        JsonParser.parseString("{\"input\":\"H//A\",\"parts\":[\"H//B\"]}"),
+        JsonParser.parseString("{\"marking\":\"H//A\",\"document\":{\"parts\":[\"H//B\"]}}"),
         JsonParser.parseString(lastBody));
 
     connect().scheme().process("H//A", ProcessOptions.builder().build());
-    assertEquals(JsonParser.parseString("{\"input\":\"H//A\"}"), JsonParser.parseString(lastBody));
+    assertEquals(
+        JsonParser.parseString("{\"marking\":\"H//A\"}"), JsonParser.parseString(lastBody));
   }
 
   @Test
@@ -576,63 +586,64 @@ class ContextRemoteTest {
     assertEquals("HGIH", r.recognition().unmatched().get(0).text());
     List<ValidationError> errs = r.errors();
     assertEquals(1, errs.size());
-    assertEquals("_unmatched_token", errs.get(0).constraintId());
+    assertEquals("unmatched-token", errs.get(0).kind());
     // The ids an unread token may have been meant as reach a caller as data, apart from the
     // words in the message. Only their presence means anything: an error without them says
     // nothing about whether the token was stray text.
-    assertEquals(List.of("L_H"), errs.get(0).didYouMean());
+    assertEquals("L_H", errs.get(0).didYouMean().get(0).conceptId());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/validate", lastPath);
     assertEquals(
-        JsonParser.parseString("{\"input\":\"H HGIH\"}"), JsonParser.parseString(lastBody));
+        JsonParser.parseString("{\"marking\":\"H HGIH\"}"), JsonParser.parseString(lastBody));
   }
 
   @Test
   void schemeValidateSendsFactsWithNoInputBesideThem() {
     Assertion stated =
-        new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "user", null, null);
-    ProcessingContext whole = new ProcessingContext(ProcessingRole.WHOLE, null);
+        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+    ProcessingRole whole = ProcessingRole.WHOLE;
     connect()
         .scheme()
         .validate(
             List.of(stated),
             FactsValidateOptions.builder()
                 .outputFormat("marking/long")
-                .surface("marking")
-                .context(whole)
-                .parts(List.of("(H)"))
+                .scope("marking")
+                .role(whole)
+                .document(new MarkingDocument(null, List.of("(H)")))
                 .build());
     assertEquals(
         JsonParser.parseString(
             "{\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"L_H\","
                 + "\"confidence\":\"certain\",\"source\":\"user\"}],"
-                + "\"outputFormat\":\"marking/long\",\"surface\":\"marking\","
-                + "\"context\":{\"role\":\"whole\"},\"parts\":[\"(H)\"]}"),
+                + "\"outputFormat\":\"marking/long\",\"scope\":\"marking\","
+                + "\"role\":\"whole\",\"document\":{\"parts\":[\"(H)\"]}}"),
         JsonParser.parseString(lastBody));
 
     connect().scheme().validate(List.of(stated));
-    assertFalse(JsonParser.parseString(lastBody).getAsJsonObject().has("input"));
+    assertFalse(JsonParser.parseString(lastBody).getAsJsonObject().has("marking"));
   }
 
   @Test
   void schemeValidateSendsContextAndPartsAndOmitsThemWhenNull() {
-    ProcessingContext part = new ProcessingContext(ProcessingRole.PART, null);
+    ProcessingRole part = ProcessingRole.PART;
     connect()
         .scheme()
         .validate(
             "H//A",
             ValidateOptions.builder()
                 .inputFormat("short")
-                .context(part)
-                .parts(List.of("H//B"))
+                .role(part)
+                .document(new MarkingDocument(null, List.of("H//B")))
                 .build());
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"H//A\",\"inputFormat\":\"short\","
-                + "\"context\":{\"role\":\"part\"},\"parts\":[\"H//B\"]}"),
+            "{\"marking\":\"H//A\",\"inputFormat\":\"short\","
+                + "\"role\":\"part\",\"document\":{\"parts\":[\"H//B\"]}}"),
         JsonParser.parseString(lastBody));
 
     connect().scheme().validate("H//A", ValidateOptions.builder().build());
-    assertEquals(JsonParser.parseString("{\"input\":\"H//A\"}"), JsonParser.parseString(lastBody));
+    assertEquals(
+        JsonParser.parseString("{\"marking\":\"H//A\"}"), JsonParser.parseString(lastBody));
   }
 
   @Test
@@ -645,7 +656,7 @@ class ContextRemoteTest {
     assertEquals("HIGH requires STAFF.", trace.inferences().get(0).explanation());
     assertEquals("L_H", trace.finalAssertions().get(0).conceptId());
 
-    ProcessingContext whole = new ProcessingContext(ProcessingRole.WHOLE, null);
+    ProcessingRole whole = ProcessingRole.WHOLE;
     connect()
         .scheme()
         .explain(
@@ -653,16 +664,16 @@ class ContextRemoteTest {
             ExplainOptions.builder()
                 .inputFormat("long")
                 .outputFormat("marking/long")
-                .surface("marking")
+                .scope("marking")
                 .assertions(List.of())
-                .context(whole)
-                .parts(List.of("(H)"))
+                .role(whole)
+                .document(new MarkingDocument(null, List.of("(H)")))
                 .build());
     assertEquals(
         JsonParser.parseString(
-            "{\"input\":\"HIGH\",\"inputFormat\":\"long\",\"outputFormat\":\"marking/long\","
-                + "\"surface\":\"marking\",\"assertions\":[],"
-                + "\"context\":{\"role\":\"whole\"},\"parts\":[\"(H)\"]}"),
+            "{\"marking\":\"HIGH\",\"inputFormat\":\"long\",\"outputFormat\":\"marking/long\","
+                + "\"scope\":\"marking\",\"assertions\":[],"
+                + "\"role\":\"whole\",\"document\":{\"parts\":[\"(H)\"]}}"),
         JsonParser.parseString(lastBody));
   }
 
@@ -670,7 +681,7 @@ class ContextRemoteTest {
   void schemeSuggest() {
     SuggestResult s = connect().scheme().suggest("L").result();
     assertEquals(1, s.suggestions().size());
-    assertEquals("L_H", s.suggestions().get(0).conceptId());
+    assertEquals("L_H", ((ConceptSuggestion) s.suggestions().get(0)).conceptId());
     assertEquals(1, s.warnings().size());
     assertEquals("L_X", s.warnings().get(0).conceptId());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/suggest", lastPath);
@@ -681,7 +692,8 @@ class ContextRemoteTest {
     Map<String, SuggestResult> byCategory =
         connect().scheme().suggestForCategories(List.of(), List.of("level", "audience")).result();
     assertEquals(List.of("level", "audience"), List.copyOf(byCategory.keySet()));
-    assertEquals("L_H", byCategory.get("level").suggestions().get(0).conceptId());
+    assertEquals(
+        "L_H", ((ConceptSuggestion) byCategory.get("level").suggestions().get(0)).conceptId());
     assertTrue(byCategory.get("audience").suggestions().isEmpty());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/suggest-for-categories", lastPath);
     assertEquals(
@@ -705,15 +717,16 @@ class ContextRemoteTest {
     assertEquals(1, a.notices().size());
     assertEquals(ConceptNoticeType.WARNING, a.notices().get(0).type());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/aggregate", lastPath);
-    assertTrue(lastBody.contains("\"inputs\""));
+    assertTrue(lastBody.contains("\"markings\""));
   }
 
   @Test
   void schemeAggregateAssertionsSendsAssertionSets() {
     Assertion high =
-        new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "parse", null, null);
+        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null);
     Assertion orig =
-        new Assertion("origin", "ORIG", AssertionConfidence.CERTAIN, null, "parse", null, "ABCXYZ");
+        new Assertion(
+            "ORIG", "origin", AssertionConfidence.CERTAIN, "parse", null, null, "ABCXYZ", null);
     AggregateResult a =
         connect().scheme().aggregateAssertions(List.of(List.of(high), List.of(orig))).result();
     assertEquals("H", a.rendered());
@@ -721,22 +734,22 @@ class ContextRemoteTest {
     // The mutually-exclusive assertionSets field carries the parsed sets, not inputs. The nested
     // array shape and the capture value must both survive to the wire.
     assertTrue(lastBody.contains("\"assertionSets\""));
-    assertFalse(lastBody.contains("\"inputs\""));
+    assertFalse(lastBody.contains("\"markings\""));
     assertTrue(lastBody.contains("[[{"));
     assertTrue(lastBody.contains("\"value\":\"ABCXYZ\""));
   }
 
   @Test
   void schemeScan() {
-    ScanResponseBody scan = connect().scheme().scan("doc H").result();
+    ScanOutcome scan = connect().scheme().scan("doc H").result();
     List<ScanResult> m = scan.results();
     assertEquals(1, m.size());
     assertEquals("H", m.get(0).marking());
     assertEquals(ProcessingRole.PART, m.get(0).role());
     // Each region carries what validate answers for it, read in the role it was found in.
-    assertEquals("marking/short", m.get(0).type());
-    assertEquals("marking/short", m.get(0).result().recognition().inputFormat());
-    assertEquals(ProcessingRole.PART, m.get(0).result().recognition().role());
+    assertEquals("marking/short", m.get(0).defaultOutputFormat());
+    assertEquals("marking/short", m.get(0).validation().recognition().inputFormat());
+    assertEquals(ProcessingRole.PART, m.get(0).validation().recognition().role());
     // The distinction the object exists to carry: this document was read to
     // the end, so an empty list would have meant it was clean.
     assertEquals(ScanStatus.COMPLETE, scan.limits().status());
@@ -751,21 +764,21 @@ class ContextRemoteTest {
   void schemeRenderReturnsBareString() {
     List<Assertion> a =
         List.of(
-            new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "parse", null, null));
-    String rendered = connect().scheme().render(a).result().result();
+            new Assertion(
+                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
+    String rendered = connect().scheme().render(a).result().rendered();
     assertEquals("LEVEL-HIGH", rendered);
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/render", lastPath);
     assertTrue(lastBody.contains("\"conceptId\":\"L_H\""));
-    assertFalse(lastBody.contains("schemeId"));
-    // The default-format overload sends no format key.
-    assertFalse(lastBody.contains("\"format\""));
+    assertEquals(java.util.Set.of("assertions"), Json.parseObject(lastBody).keySet());
   }
 
   @Test
   void schemeRenderThreadsFormat() {
     List<Assertion> a =
         List.of(
-            new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "parse", null, null));
+            new Assertion(
+                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
     var response =
         connect()
             .scheme()
@@ -776,7 +789,7 @@ class ContextRemoteTest {
                     .preservation(RenderPreservation.FULL)
                     .build())
             .result();
-    String rendered = response.result();
+    String rendered = response.rendered();
     assertEquals("LEVEL-HIGH", rendered);
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/render", lastPath);
     assertTrue(lastBody.contains("\"outputFormat\":\"full\""));
@@ -788,7 +801,7 @@ class ContextRemoteTest {
   void schemeRenderFullPreservationRefusalStaysTyped() {
     Assertion assertion =
         new Assertion(
-            "authority", "REFUSE", AssertionConfidence.CERTAIN, null, "parse", null, "A&B");
+            "REFUSE", "authority", AssertionConfidence.CERTAIN, "parse", null, null, "A&B", null);
     EzClassifyClientException failure =
         assertThrows(
             EzClassifyClientException.class,
@@ -802,13 +815,14 @@ class ContextRemoteTest {
                             .preservation(RenderPreservation.FULL)
                             .build()));
     assertEquals(400, failure.statusCode());
-    assertEquals("RENDER_NOT_PRESERVING", failure.code());
-    assertEquals("omitted authority REFUSE=A&B", failure.detail());
+    assertEquals("INVALID_INPUT", failure.code());
+    assertEquals(
+        "The selected output cannot preserve the whole assertion state.", failure.getMessage());
   }
 
   @Test
   void schemeCheckCoverage() {
-    CheckCoverageResult c = connect().scheme().checkCoverage(List.of("RED"), "RED//ORG").result();
+    CheckCoverageResult c = connect().scheme().checkCoverage("RED//ORG", List.of("RED")).result();
     assertFalse(c.covered());
     assertEquals(1, c.missingLabels().size());
     assertEquals(List.of(), c.excess());
@@ -865,7 +879,7 @@ class ContextRemoteTest {
 
   @Test
   void schemeView() {
-    SchemeViewResponse v = connect().scheme().view().result();
+    SchemeStructuralView v = connect().scheme().view().result();
     assertEquals("Scheme", v.name());
     assertEquals("H", v.marking());
     assertEquals(1, v.categories().size());
@@ -922,15 +936,16 @@ class ContextRemoteTest {
   void guideScan() {
     List<GuideScanResult> g = connect().guide().scan("secret", "g1").result();
     assertEquals(1, g.size());
-    assertEquals("r1", g.get(0).rule().id());
+    assertEquals("r1", g.get(0).rule().ruleId());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/guide/scan", lastPath);
     assertFalse(lastBody.contains("schemeId"));
   }
 
   @Test
   void guideEvaluate() {
-    EvaluationResult e = connect().guide().evaluate("g1", "r1").result();
-    assertEquals("H", e.aggregatedMarking());
+    EvaluationResult e =
+        connect().guide().evaluate(new GuideSelection("g1", List.of("r1"))).result();
+    assertEquals("H", e.targets().get(0).rendered());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/guide/evaluate", lastPath);
     assertTrue(lastBody.contains("\"guideId\":\"g1\""));
     assertFalse(lastBody.contains("schemeId"));
@@ -941,23 +956,23 @@ class ContextRemoteTest {
     EvaluationResult e =
         connect()
             .guide()
-            .evaluateMany(new GuideRuleSelection("g1", "r1"), new GuideRuleSelection("g2", "r1"))
+            .evaluate(
+                new GuideSelection("g1", List.of("r1")), new GuideSelection("g2", List.of("r1")))
             .result();
-    assertEquals("H", e.aggregatedMarking());
+    assertEquals("H", e.targets().get(0).rendered());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/guide/evaluate", lastPath);
     assertTrue(
         lastBody.contains(
-            "\"selections\":[{\"guideId\":\"g1\",\"ruleId\":\"r1\"},"
-                + "{\"guideId\":\"g2\",\"ruleId\":\"r1\"}]"),
+            "\"selections\":[{\"guideId\":\"g1\",\"ruleIds\":[\"r1\"]},"
+                + "{\"guideId\":\"g2\",\"ruleIds\":[\"r1\"]}]"),
         lastBody);
-    assertFalse(lastBody.contains("selectedRuleIds"));
-    assertFalse(lastBody.contains("allGuides"));
   }
 
   /** breakdown and contributingBreakdown carry the entries the server returned. */
   @Test
   void guideEvaluateMaterializesBreakdowns() {
-    EvaluationResult e = connect().guide().evaluate("g1", "r1").result();
+    EvaluationResult e =
+        connect().guide().evaluate(new GuideSelection("g1", List.of("r1"))).result();
     assertEquals(1, e.breakdown().size());
     GuideBreakdownEntry entry = e.breakdown().get(0);
     assertEquals("r1", entry.rule().ruleId());
@@ -973,7 +988,7 @@ class ContextRemoteTest {
 
   @Test
   void guideView() {
-    GuideViewResponse v = connect().guide().view("g1").result();
+    GuideStructuralView v = connect().guide().view("g1").result();
     assertEquals("Guide", v.name());
     assertEquals("H", v.marking());
     assertEquals(1, v.uncategorized().size());
@@ -983,20 +998,19 @@ class ContextRemoteTest {
   }
 
   @Test
-  void accessCheckOmitsSchemeIdUsesUserAttributes() {
+  void accessCheckEvaluatesAssertionsAgainstUserAttributes() {
     List<Assertion> a =
         List.of(
-            new Assertion("level", "L_H", AssertionConfidence.CERTAIN, null, "parse", null, null));
+            new Assertion(
+                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
     AccessDecision d = connect().access().check(a, Map.of("clearance", "HIGH")).result();
     assertTrue(d.granted());
     assertEquals(1, d.rules().size());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/access/check", lastPath);
-    assertTrue(lastBody.contains("userAttributes"));
-    assertTrue(lastBody.contains("assertions"));
-    assertFalse(lastBody.contains("dataAssertions"));
-    assertFalse(lastBody.contains("schemeId"));
-    assertTrue(d.rules().get(0).activation().matched());
-    assertEquals("clearance", d.rules().get(0).comparisons().get(0).left().path());
+    assertEquals(
+        java.util.Set.of("userAttributes", "assertions"), Json.parseObject(lastBody).keySet());
+    assertEquals(AccessRuleResult.Outcome.GRANTED, d.rules().get(0).outcome());
+    assertEquals("clearance matched", d.rules().get(0).reason());
     assertEquals("sha256:r1", d.rules().get(0).rule().ruleDigest());
   }
 
@@ -1011,16 +1025,16 @@ class ContextRemoteTest {
   }
 
   @Test
-  void accessCheckSendsContextAttributesOnlyWhenGiven() {
+  void accessCheckSendsEnvironmentAttributesOnlyWhenGiven() {
     connect()
         .access()
         .checkByMarking("RED//ORG", Map.of("clearance", "AMBER"), Map.of("project", "p1"));
     assertEquals(
         JsonParser.parseString("{\"project\":\"p1\"}"),
-        JsonParser.parseString(lastBody).getAsJsonObject().get("context"));
+        JsonParser.parseString(lastBody).getAsJsonObject().get("environment"));
 
     connect().access().checkByMarking("RED//ORG", Map.of("clearance", "AMBER"), null);
-    assertFalse(JsonParser.parseString(lastBody).getAsJsonObject().has("context"));
+    assertFalse(JsonParser.parseString(lastBody).getAsJsonObject().has("environment"));
   }
 
   @Test
@@ -1069,11 +1083,12 @@ class ContextRemoteTest {
   void crosswalkTranslatesMarking() {
     ContextCrosswalkTranslationResult response =
         connect().crosswalk().translate("state-to-district", "H");
-    assertEquals("complete", response.result().status());
-    assertEquals("D-H", response.result().target().rendered());
+    var translated = (CrosswalkCompletedTranslationResult) response.result();
+    assertEquals("complete", translated.status().toWire());
+    assertEquals("D-H", translated.target().rendered());
     // Source and target carry what validate answers for each side, not an author's result.
     assertTrue(response.result().source().inputWasValid());
-    assertFalse(response.result().target().inputWasValid());
+    assertFalse(translated.target().inputWasValid());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/crosswalk/translate", lastPath);
     assertTrue(lastBody.contains("\"crosswalkId\":\"state-to-district\""));
     assertTrue(lastBody.contains("\"marking\":\"H\""));
@@ -1088,12 +1103,10 @@ class ContextRemoteTest {
     assertEquals(1, rep.wholes().size());
     assertEquals(0, rep.wholes().get(0).start());
     assertEquals(8, rep.wholes().get(0).end());
-    assertEquals("utf8-bytes", rep.wholes().get(0).offsetEncoding());
     assertEquals(1, rep.parts().size());
     assertEquals(10, rep.parts().get(0).start());
     assertEquals(14, rep.parts().get(0).end());
-    assertEquals("utf8-bytes", rep.parts().get(0).offsetEncoding());
-    assertEquals("part-1", rep.parts().get(0).scopeId());
+    assertEquals("part-1", rep.parts().get(0).unitId());
     assertTrue(rep.parts().get(0).validation().valid());
     // An audit entry carries the marking's facts and how recognition read it, so a caller that
     // rolls markings up or checks access does not read each marking a second time. valid says the
@@ -1107,10 +1120,9 @@ class ContextRemoteTest {
     assertEquals(2, rep.wholeValidation().assertions().size());
     assertNotNull(rep.wholeCoversParts());
     assertEquals(1, rep.unmarkedSpans().size());
-    assertEquals("unmarked-1", rep.unmarkedSpans().get(0).scopeId());
+    assertEquals("unmarked-1", rep.unmarkedSpans().get(0).unitId());
     assertEquals(20, rep.unmarkedSpans().get(0).start());
     assertEquals(25, rep.unmarkedSpans().get(0).end());
-    assertEquals("utf8-bytes", rep.unmarkedSpans().get(0).offsetEncoding());
     assertEquals(DocumentOverallVerdict.MIXED, rep.overallVerdict());
     assertEquals("sha256:document", rep.documentDigest());
     assertEquals(DocumentResponseProfile.STANDARD, envelope.responseProjection().profile());
@@ -1165,10 +1177,10 @@ class ContextRemoteTest {
           && lastBody.contains("\"preservation\":\"full\"")) {
         status = 400;
         body =
-            "{\"error\":\"render would lose facts\",\"code\":\"RENDER_NOT_PRESERVING\",\"detail\":\"omitted authority REFUSE=A&B\"}";
+            "{\"message\":\"The selected output cannot preserve the whole assertion state.\",\"code\":\"INVALID_INPUT\"}";
       } else if (lastBody.contains("__error__")) {
         status = 404;
-        body = "{\"error\":\"context not found\"}";
+        body = "{\"message\":\"context not found\"}";
       } else {
         for (String route : ROUTES.keySet()) {
           if (path.endsWith(route)) {
@@ -1180,7 +1192,7 @@ class ContextRemoteTest {
           // Health, or the describe endpoint (no op suffix): /v1/ctx/{id}/{version}
           body =
               path.equals("/v1/health")
-                  ? ClientStubServer.health(SpecVersion.CLIENT_SPEC_VERSION, "stub")
+                  ? ClientStubServer.health(SpecVersion.CLIENT_SPEC_VERSION)
                   : ClientStubServer.description(path);
         }
       }
@@ -1218,6 +1230,6 @@ class ContextRemoteTest {
   }
 
   private static String documentAuditJson() {
-    return "{\"markingRequirements\":{\"whole\":true,\"part\":true},\"whole\":\"RED//ORG\",\"wholes\":[{\"marking\":\"RED//ORG\",\"start\":0,\"end\":8,\"offsetEncoding\":\"utf8-bytes\"}],\"wholeValidation\":{\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"RED\",\"confidence\":\"certain\",\"source\":\"parse\"},{\"categoryId\":\"org\",\"conceptId\":\"ORG\",\"confidence\":\"certain\",\"source\":\"parse\"}],\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/banner\",\"role\":\"whole\",\"surface\":\"marking\",\"unmatched\":[]},\"valid\":true,\"inputWasValid\":true,\"errors\":[],\"proposedFixes\":[],\"appliedFixes\":[],\"rendered\":\"RED//ORG\"},\"parts\":[{\"marking\":\"AMBER\",\"text\":\"para\",\"start\":10,\"end\":14,\"offsetEncoding\":\"utf8-bytes\",\"scopeId\":\"part-1\",\"validation\":{\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"AMBER\",\"confidence\":\"certain\",\"source\":\"parse\"}],\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/portion\",\"role\":\"part\",\"surface\":\"marking\",\"unmatched\":[]},\"valid\":true,\"inputWasValid\":false,\"errors\":[],\"proposedFixes\":[],\"appliedFixes\":[{\"ruleId\":\"_recognition_case\",\"action\":\"reorder\",\"message\":\"Read `amber` as `AMBER` (case).\"}],\"rendered\":\"AMBER\"}}],\"wholeCoversParts\":{\"covered\":true,\"missing\":[],\"missingLabels\":[],\"excess\":[],\"excessLabels\":[],\"rendered\":\"RED//ORG\"},\"unmarkedSpans\":[{\"scopeId\":\"unmarked-1\",\"start\":20,\"end\":25,\"offsetEncoding\":\"utf8-bytes\",\"text\":\"extra\"}],\"proceduralFlags\":[\"unmarked-content\"],\"overallVerdict\":\"mixed\",\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"},\"part\":{\"singular\":\"portion\",\"plural\":\"portions\"}},\"documentDigest\":\"sha256:document\",\"guideAssessment\":null,\"limitations\":[]}";
+    return "{\"markingRequirements\":{\"whole\":true,\"part\":true},\"whole\":\"RED//ORG\",\"wholes\":[{\"marking\":\"RED//ORG\",\"start\":0,\"end\":8}],\"wholeValidation\":{\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"RED\",\"confidence\":\"certain\",\"source\":\"parse\"},{\"categoryId\":\"org\",\"conceptId\":\"ORG\",\"confidence\":\"certain\",\"source\":\"parse\"}],\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/banner\",\"role\":\"whole\",\"scope\":\"marking\",\"unmatched\":[]},\"valid\":true,\"inputWasValid\":true,\"errors\":[],\"proposedFixes\":[],\"appliedFixes\":[],\"rendered\":\"RED//ORG\"},\"parts\":[{\"marking\":\"AMBER\",\"text\":\"para\",\"start\":10,\"end\":14,\"unitId\":\"part-1\",\"validation\":{\"assertions\":[{\"categoryId\":\"level\",\"conceptId\":\"AMBER\",\"confidence\":\"certain\",\"source\":\"parse\"}],\"recognition\":{\"status\":\"complete\",\"inputFormat\":\"marking/portion\",\"role\":\"part\",\"scope\":\"marking\",\"unmatched\":[]},\"valid\":true,\"inputWasValid\":false,\"errors\":[],\"proposedFixes\":[],\"appliedFixes\":[{\"kind\":\"recognition-case\",\"action\":\"reorder\",\"message\":\"Read `amber` as `AMBER` (case).\"}],\"rendered\":\"AMBER\"}}],\"wholeCoversParts\":{\"covered\":true,\"missing\":[],\"missingLabels\":[],\"excess\":[],\"excessLabels\":[],\"rendered\":\"RED//ORG\"},\"unmarkedSpans\":[{\"unitId\":\"unmarked-1\",\"start\":20,\"end\":25,\"text\":\"extra\"}],\"proceduralFlags\":[\"unmarked-content\"],\"overallVerdict\":\"mixed\",\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"},\"part\":{\"singular\":\"portion\",\"plural\":\"portions\"}},\"documentDigest\":\"sha256:document\",\"guideAssessment\":null,\"limitations\":[]}";
   }
 }

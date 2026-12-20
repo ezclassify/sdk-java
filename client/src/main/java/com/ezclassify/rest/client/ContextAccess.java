@@ -6,6 +6,7 @@ import com.ezclassify.rest.contract.AccessRuleDescription;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.ContextAccessDecisionResult;
 import com.ezclassify.rest.contract.ContextAccessRequirementsResult;
+import com.ezclassify.rest.contract.MarkingInput;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
@@ -24,37 +25,34 @@ public final class ContextAccess {
    * <p>A host holding subject attributes as a map can supply them directly without serializing them
    * to JSON first.
    *
-   * @param dataAssertions assertions describing the trusted target
+   * @param assertions assertions describing the trusted target
    * @param userAttributes subject attributes
-   * @return enriched access decision including activation, operands, comparisons, and provenance
+   * @return access decision with the outcome of each rule and a reason for every denial
    * @throws IllegalArgumentException if either argument is null
    */
   public ContextAccessDecisionResult check(
-      List<Assertion> dataAssertions, Map<String, Object> userAttributes) {
-    return check(dataAssertions, userAttributes, null);
+      List<Assertion> assertions, Map<String, Object> userAttributes) {
+    return check(assertions, userAttributes, null);
   }
 
   /**
    * Checks immutable subject attributes, supplied as a map, against structured target assertions,
-   * with contextual attributes for the evaluation.
+   * with environment attributes for the evaluation.
    *
-   * @param dataAssertions assertions describing the trusted target
+   * @param assertions assertions describing the trusted target
    * @param userAttributes subject attributes
-   * @param context contextual attributes, or {@code null} for none
-   * @return enriched access decision including activation, operands, comparisons, and provenance
-   * @throws IllegalArgumentException if {@code dataAssertions} or {@code userAttributes} is null
+   * @param environment environment attributes, or {@code null} for none
+   * @return access decision with the outcome of each rule and a reason for every denial
+   * @throws IllegalArgumentException if {@code assertions} or {@code userAttributes} is null
    */
   public ContextAccessDecisionResult check(
-      List<Assertion> dataAssertions,
+      List<Assertion> assertions,
       Map<String, Object> userAttributes,
-      Map<String, Object> context) {
-    Args.requiredList(dataAssertions, "dataAssertions");
-    Args.required(userAttributes, "userAttributes");
-    JsonObject body = new JsonObject();
-    Json.put(body, "assertions", ContextJson.assertionArray(dataAssertions));
-    Json.put(body, "userAttributes", WireJson.toTree(userAttributes));
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
-    return decision(body);
+      Map<String, Object> environment) {
+    return check(
+        new MarkingInput(null, Args.requiredList(assertions, "assertions")),
+        userAttributes,
+        environment);
   }
 
   /**
@@ -62,7 +60,7 @@ public final class ContextAccess {
    *
    * @param marking marking to normalize through the Context scheme
    * @param userAttributes subject attributes
-   * @return enriched access decision including activation, operands, comparisons, and provenance
+   * @return access decision with the outcome of each rule and a reason for every denial
    * @throws IllegalArgumentException if either argument is null
    */
   public ContextAccessDecisionResult checkByMarking(
@@ -72,22 +70,38 @@ public final class ContextAccess {
 
   /**
    * Checks immutable subject attributes, supplied as a map, against a trusted marking target, with
-   * contextual attributes for the evaluation.
+   * environment attributes for the evaluation.
    *
    * @param marking marking to normalize through the Context scheme
    * @param userAttributes subject attributes
-   * @param context contextual attributes, or {@code null} for none
-   * @return enriched access decision including activation, operands, comparisons, and provenance
+   * @param environment environment attributes, or {@code null} for none
+   * @return access decision with the outcome of each rule and a reason for every denial
    * @throws IllegalArgumentException if {@code marking} or {@code userAttributes} is null
    */
   public ContextAccessDecisionResult checkByMarking(
-      String marking, Map<String, Object> userAttributes, Map<String, Object> context) {
-    Args.required(marking, "marking");
+      String marking, Map<String, Object> userAttributes, Map<String, Object> environment) {
+    return check(
+        new MarkingInput(Args.required(marking, "marking"), null), userAttributes, environment);
+  }
+
+  /**
+   * Checks a marking given as text, assertions or both.
+   *
+   * @param target the trusted marking
+   * @param userAttributes the subject attributes
+   * @param environment additional attributes, or null
+   * @return the decision and rule outcomes
+   * @throws IllegalArgumentException when the target or user attributes are missing
+   */
+  public ContextAccessDecisionResult check(
+      MarkingInput target, Map<String, Object> userAttributes, Map<String, Object> environment) {
+    Args.required(target, "target");
     Args.required(userAttributes, "userAttributes");
-    JsonObject body = new JsonObject();
-    Json.put(body, "marking", marking);
+    if (target.marking() == null && target.assertions() == null)
+      throw new IllegalArgumentException("marking or assertions is required");
+    JsonObject body = WireJson.toTree(target).getAsJsonObject();
     Json.put(body, "userAttributes", WireJson.toTree(userAttributes));
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
+    if (environment != null) Json.put(body, "environment", WireJson.toTree(environment));
     return decision(body);
   }
 
@@ -143,7 +157,7 @@ public final class ContextAccess {
   }
 
   /**
-   * Describe every rule in the context's access policy, in declared order.
+   * Describe every rule in the environment's access policy, in declared order.
    *
    * @return all qualified access rule descriptions
    */
@@ -163,7 +177,7 @@ public final class ContextAccess {
   }
 
   /**
-   * Return the ids of every rule in the context's access policy.
+   * Return the ids of every rule in the environment's access policy.
    *
    * <p>This derives the ids from {@link #rules()} so the SDK does not invent a second projection
    * endpoint.

@@ -86,7 +86,6 @@
                             <executable>node</executable>
                             <arguments>
                                 <argument>${project.basedir}/scripts/gen.mjs</argument>
-                                <argument>${project.basedir}/../vendor/spec/json-schemas</argument>
                                 <argument>${project.build.directory}/generated-sources/java/com/ezclassify/rest/contract</argument>
                                 <argument>com.ezclassify.rest.contract</argument>
                                 <argument>${project.basedir}/../vendor/spec/openapi.yaml</argument>

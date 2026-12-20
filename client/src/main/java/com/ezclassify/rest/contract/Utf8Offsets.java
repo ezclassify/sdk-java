@@ -1,8 +1,24 @@
 package com.ezclassify.rest.contract;
 
-/** Utilities for translating frozen UTF-8 byte spans to Java UTF-16 string indices. */
+/** Utilities for translating UTF-8 byte spans to Java UTF-16 string indices. */
 public final class Utf8Offsets {
   private Utf8Offsets() {}
+
+  /**
+   * Returns the text covered by a half-open byte span.
+   *
+   * @param text the exact string the span refers to
+   * @param span UTF-8 byte offsets in that string
+   * @return the substring from start inclusive to end exclusive
+   * @throws IllegalArgumentException if the span is reversed, missing or off a code-point boundary,
+   *     or the string is missing or malformed
+   */
+  public static String slice(String text, TextSpan span) {
+    if (span == null || span.start() > span.end())
+      throw new IllegalArgumentException("Invalid text span");
+    int[] indices = toStringIndices(text, span.start(), span.end());
+    return text.substring(indices[0], indices[1]);
+  }
 
   /**
    * Rejects an unpaired UTF-16 surrogate before a document is transported or hashed.

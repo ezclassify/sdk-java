@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
+import com.ezclassify.rest.contract.MarkingDocument;
 import com.ezclassify.rest.contract.ProcessResult;
-import com.ezclassify.rest.contract.ProcessingContext;
 import com.ezclassify.rest.contract.ProcessingRole;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -38,7 +38,7 @@ class ContextCacheTest {
   private static final String SUGGESTIONS_ENVELOPE =
       "{\"resolution\":{\"contextId\":\"cache-test\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[]},\"result\":{\"level\":{\"suggestions\":[],\"warnings\":[]}}}";
   private static final Assertion LEVEL =
-      new Assertion("level", "H", AssertionConfidence.CERTAIN, null, "user", null, null);
+      new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
   private static final String CUI_PREFIX = "/v1/ctx/ezclassify-cui/20260720.0.0";
   private static final String CUI_ENVELOPE =
       "{\"resolution\":{\"contextId\":\"ezclassify-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
@@ -366,7 +366,7 @@ class ContextCacheTest {
                 PREFIX + "/scheme/process",
                 PROCESS_ENVELOPE,
                 PREFIX + "/scheme/suggest",
-                "{\"error\":\"bad input\",\"code\":\"INVALID_INPUT\"}"),
+                "{\"message\":\"bad input\",\"code\":\"INVALID_INPUT\"}"),
             "1.0.0")) {
       stub.setStatus(PREFIX + "/scheme/suggest", 400);
       stub.setCompositionHeader("composition-a");
@@ -526,7 +526,7 @@ class ContextCacheTest {
       try (EzClassifyClient client = stub.newClient()) {
         EzClassifyContext context = client.context("cache-test", "1.0.0");
         ContextScheme scheme = context.scheme();
-        ProcessingContext part = new ProcessingContext(ProcessingRole.PART, null);
+        ProcessingRole part = ProcessingRole.PART;
         int before = stub.requestCount();
 
         // Each call differs from the bare one by one field, so each is its own entry.
@@ -535,16 +535,18 @@ class ContextCacheTest {
         scheme.process("H", ProcessOptions.builder().outputs(List.of("marking/long")).build());
         scheme.process("H", ProcessOptions.builder().suggestFor(List.of("level")).build());
         scheme.process("H", ProcessOptions.builder().assertions(List.of(LEVEL)).build());
-        scheme.process("H", ProcessOptions.builder().context(part).build());
-        scheme.process("H", ProcessOptions.builder().parts(List.of("(H)")).build());
+        scheme.process("H", ProcessOptions.builder().role(part).build());
+        scheme.process(
+            "H",
+            ProcessOptions.builder().document(new MarkingDocument(null, List.of("(H)"))).build());
         scheme.process("H", ProcessOptions.builder().inputFormat("short").build());
         scheme.process("H", ProcessOptions.builder().outputFormat("marking/short").build());
-        scheme.process("H", ProcessOptions.builder().surface("portion").build());
+        scheme.process("H", ProcessOptions.builder().scope("portion").build());
         assertEquals(before + 10, stub.requestCount());
 
         scheme.validate("H");
         scheme.validate(List.of(LEVEL));
-        scheme.validate("H", ValidateOptions.builder().context(part).build());
+        scheme.validate("H", ValidateOptions.builder().role(part).build());
         scheme.explain("H", ExplainOptions.builder().assertions(List.of(LEVEL)).build());
         assertEquals(before + 14, stub.requestCount());
 
@@ -552,7 +554,7 @@ class ContextCacheTest {
         scheme.process("H", ProcessOptions.builder().outputs(List.of("marking/short")).build());
         scheme.process("H", ProcessOptions.builder().suggestFor(List.of("level")).build());
         scheme.validate(List.of(LEVEL));
-        scheme.validate("H", ValidateOptions.builder().context(part).build());
+        scheme.validate("H", ValidateOptions.builder().role(part).build());
         scheme.explain("H", ExplainOptions.builder().assertions(List.of(LEVEL)).build());
         assertEquals(before + 14, stub.requestCount());
       }

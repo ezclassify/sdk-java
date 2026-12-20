@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ezclassify.rest.contract.AccessOperand;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.AssertionConfidence;
+import com.ezclassify.rest.contract.ContextAccessCheckRequest;
 import com.ezclassify.rest.contract.DocumentAuditReport;
+import com.ezclassify.rest.contract.PresetSuggestion;
 import com.ezclassify.rest.contract.ProcessResult;
+import com.ezclassify.rest.contract.Suggestion;
+import com.ezclassify.rest.contract.UnreadMark;
 import com.ezclassify.rest.contract.ValidateResult;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -23,9 +26,30 @@ import org.junit.jupiter.api.Test;
 class WireJsonTest {
 
   @Test
+  void aPresetHasItsOwnIdentifierAndRowType() {
+    var preset =
+        (PresetSuggestion)
+            WireJson.fromTree(
+                Json.parseObject(
+                    "{\"kind\":\"preset\",\"presetId\":\"shared\",\"label\":\"S\",\"name\":\"Shared\",\"description\":\"A selection\",\"group\":\"Presets\"}"),
+                Suggestion.class);
+    assertEquals("shared", preset.presetId());
+  }
+
+  @Test
+  void unreadMarksDistinguishUnevaluatedAndEvaluatedWithoutAnError() {
+    JsonObject mark =
+        Json.parseObject(
+            "{\"text\":\"[?]\",\"span\":{\"start\":0,\"end\":3},\"inner\":\"?\",\"leading\":false,\"proposedFixes\":[]}");
+    org.junit.jupiter.api.Assertions.assertNull(WireJson.fromTree(mark, UnreadMark.class).errors());
+    mark.add("errors", new com.google.gson.JsonArray());
+    assertEquals(List.of(), WireJson.fromTree(mark, UnreadMark.class).errors());
+  }
+
+  @Test
   void anUnknownTokenSurvivesDecodeAndReEncodeByteForByte() {
     String wire =
-        "{\"categoryId\":\"c\",\"conceptId\":\"k\",\"confidence\":\"future-level\","
+        "{\"conceptId\":\"k\",\"categoryId\":\"c\",\"confidence\":\"future-level\","
             + "\"source\":\"parse\"}";
 
     Assertion decoded = WireJson.fromTree(JsonParser.parseString(wire), Assertion.class);
@@ -45,12 +69,13 @@ class WireJsonTest {
 
   @Test
   void aNumberInsideAnUntypedValueKeepsItsLiteral() {
-    // An access operand's value is untyped; an integer must not come back as a double.
-    String wire = "{\"source\":\"literal\",\"value\":3}";
+    // A subject attribute's value is untyped; an integer must not come back as a double.
+    String wire = "{\"userAttributes\":{\"weight\":3}}";
 
-    AccessOperand decoded = WireJson.fromTree(JsonParser.parseString(wire), AccessOperand.class);
+    ContextAccessCheckRequest decoded =
+        WireJson.fromTree(JsonParser.parseString(wire), ContextAccessCheckRequest.class);
 
-    assertEquals(Integer.valueOf(3), decoded.value());
+    assertEquals(Integer.valueOf(3), decoded.userAttributes().get("weight"));
     assertEquals(wire, WireJson.toTree(decoded).toString());
   }
 

@@ -24,8 +24,8 @@ public final class ContextSchemes {
    * the {@code scheme} query parameter; the operations take no key of their own.
    *
    * <p>Getting a view sends no request. A key the Context does not hold answers 404 with code
-   * {@code scheme_not_found} on the view's first call and is never answered by the primary scheme
-   * instead. Each view's answers are cached apart from every other view's.
+   * {@code NOT_FOUND} on the view's first call and is never answered by the primary scheme instead.
+   * Each view's answers are cached apart from every other view's.
    *
    * @param key the Context-local key of the scheme
    * @return the view of that scheme, the same instance on every call with the same key

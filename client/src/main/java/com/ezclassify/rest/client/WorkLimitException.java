@@ -1,5 +1,6 @@
 package com.ezclassify.rest.client;
 
+import com.ezclassify.rest.contract.ErrorDetail;
 import com.ezclassify.rest.contract.RecognitionLimit;
 
 /**
@@ -13,18 +14,16 @@ import com.ezclassify.rest.contract.RecognitionLimit;
  */
 public final class WorkLimitException extends EzClassifyClientException {
 
-  /** The prefix the server writes before the limit in {@code detail}. */
-  private static final String DETAIL_PREFIX = "workLimit: ";
-
   /** The ceiling the call reached, or {@code null} when the server did not name one. */
   private final RecognitionLimit limit;
 
-  WorkLimitException(int statusCode, String message, String code, String detail) {
-    super(statusCode, message, code, detail, null);
+  WorkLimitException(
+      int statusCode, String message, String code, ErrorDetail detail, String requestId) {
+    super(statusCode, message, code, detail, null, requestId);
     this.limit =
-        detail != null && detail.startsWith(DETAIL_PREFIX)
-            ? RecognitionLimit.fromString(detail.substring(DETAIL_PREFIX.length()))
-            : null;
+        detail == null || detail.limit() == null
+            ? null
+            : RecognitionLimit.fromString(detail.limit());
   }
 
   /**

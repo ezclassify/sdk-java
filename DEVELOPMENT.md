@@ -53,7 +53,7 @@ transport/decoder helpers are outside the public reference.
 ## The vendored spec and upstream engine
 
 - **The spec is vendored, not authored here.** The wire types in
-  the [`client/`](client/) module are generated from OpenAPI and JSON Schemas under
+  the [`client/`](client/) module are generated from the OpenAPI document under
   [`vendor/spec/`](vendor/spec/). The Java package is `com.ezclassify.rest.contract`.
   The OpenAPI document is owned by the [ezclassify/contracts](https://github.com/ezclassify/contracts) repo and
   mirrored into this repo by the EzClassify spec bot, which commits as

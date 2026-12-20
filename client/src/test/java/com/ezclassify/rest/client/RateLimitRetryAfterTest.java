@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The 429 refusal the contract declares on every operation. The server answers {@code
- * RateLimitError} with a {@code Retry-After} header; the client surfaces the wait on {@link
+ * ErrorResponse} with a {@code Retry-After} header; the client surfaces the wait on {@link
  * EzClassifyClientException#retryAfter()} and never waits or retries itself.
  */
 class RateLimitRetryAfterTest {
@@ -27,9 +27,12 @@ class RateLimitRetryAfterTest {
   private static final String CTX = "/v1/ctx/acme-marking/1.0.0";
 
   private static String rateLimitBody(String retryAfterSeconds) {
-    String body = "{\"error\":\"Too Many Requests\",\"retryAfter\":" + retryAfterSeconds + "}";
-    // The stub answers exactly what the contract's RateLimitError describes.
-    assertEquals(List.of(), SPEC.validateComponent("RateLimitError", JsonParser.parseString(body)));
+    String body =
+        "{\"code\":\"RATE_LIMITED\",\"message\":\"Too Many Requests\",\"retryAfter\":"
+            + retryAfterSeconds
+            + "}";
+    // The stub answers exactly what the contract's ErrorResponse describes.
+    assertEquals(List.of(), SPEC.validateComponent("ErrorResponse", JsonParser.parseString(body)));
     return body;
   }
 
@@ -80,11 +83,14 @@ class RateLimitRetryAfterTest {
     try (ClientStubServer stub = new ClientStubServer(Map.of(route, rateLimitBody("30")))) {
       stub.setStatus(route, 429);
       stub.setHeader(route, "Retry-After", "7");
+      stub.setHeader(route, "X-Request-Id", "req-429");
 
       EzClassifyClientException error =
           assertThrows(EzClassifyClientException.class, () -> invoke.accept(stub.url()));
 
       assertEquals(429, error.statusCode(), name);
+      assertEquals("RATE_LIMITED", error.code());
+      assertEquals("req-429", error.requestId());
       assertEquals("Too Many Requests", error.getMessage(), name);
       // The header wins over the body's copy of the same wait.
       assertEquals(Duration.ofSeconds(7), error.retryAfter(), name);
@@ -94,8 +100,7 @@ class RateLimitRetryAfterTest {
 
   @Test
   void theBodyWaitAnswersWhenTheHeaderIsAbsent() throws Exception {
-    for (var entry :
-        Map.of("12", Duration.ofSeconds(12), "1.5", Duration.ofMillis(1500)).entrySet()) {
+    for (var entry : Map.of("12", Duration.ofSeconds(12), "1", Duration.ofSeconds(1)).entrySet()) {
       try (ClientStubServer stub =
           new ClientStubServer(Map.of("/v1/ctx", rateLimitBody(entry.getKey())))) {
         stub.setStatus("/v1/ctx", 429);
@@ -122,7 +127,13 @@ class RateLimitRetryAfterTest {
   @Test
   void aRateLimitRefusalWithNoUsableWaitHasNone() throws Exception {
     for (String body :
-        new String[] {"{\"error\":\"Too Many Requests\"}", "{\"retryAfter\":-3}", "not json"}) {
+        new String[] {
+          "{\"code\":\"RATE_LIMITED\",\"message\":\"Too Many Requests\"}",
+          "{\"code\":\"RATE_LIMITED\",\"message\":\"Too Many Requests\",\"retryAfter\":-3}",
+          "{\"code\":\"RATE_LIMITED\",\"message\":\"Too Many Requests\",\"retryAfter\":1.5}",
+          "{\"code\":\"RATE_LIMITED\",\"message\":\"Too Many Requests\",\"retryAfter\":9223372036854775808}",
+          "not json"
+        }) {
       try (ClientStubServer stub = new ClientStubServer(Map.of("/v1/ctx", body))) {
         stub.setStatus("/v1/ctx", 429);
         EzClassifyClientException error =
@@ -135,7 +146,9 @@ class RateLimitRetryAfterTest {
 
   @Test
   void aBusyRefusalCarriesTheHeaderWaitAsATypedError() throws Exception {
-    try (ClientStubServer stub = new ClientStubServer(Map.of("/v1/ctx", "{\"error\":\"busy\"}"))) {
+    try (ClientStubServer stub =
+        new ClientStubServer(
+            Map.of("/v1/ctx", "{\"code\":\"UNAVAILABLE\",\"message\":\"busy\"}"))) {
       stub.setStatus("/v1/ctx", 503);
       stub.setHeader("/v1/ctx", "Retry-After", "5");
       ServiceUnavailableException error =
@@ -149,7 +162,9 @@ class RateLimitRetryAfterTest {
   void aSourceOutageWithoutAWaitLeavesItNull() throws Exception {
     try (ClientStubServer stub =
         new ClientStubServer(
-            Map.of("/v1/ctx", "{\"error\":\"source unavailable\",\"retryAfter\":5}"))) {
+            Map.of(
+                "/v1/ctx",
+                "{\"code\":\"UNAVAILABLE\",\"message\":\"source unavailable\",\"retryAfter\":5}"))) {
       // A busy refusal's wait travels only in the header; a body member does not stand in for it.
       stub.setStatus("/v1/ctx", 503);
       ServiceUnavailableException error =
@@ -162,7 +177,7 @@ class RateLimitRetryAfterTest {
   void onlyARateLimitOrBusyRefusalCarriesAWait() throws Exception {
     for (int status : new int[] {400, 404, 500, 504}) {
       try (ClientStubServer stub =
-          new ClientStubServer(Map.of("/v1/ctx", "{\"error\":\"no\",\"retryAfter\":5}"))) {
+          new ClientStubServer(Map.of("/v1/ctx", "{\"message\":\"no\",\"retryAfter\":5}"))) {
         stub.setStatus("/v1/ctx", status);
         stub.setHeader("/v1/ctx", "Retry-After", "5");
         EzClassifyClientException error =

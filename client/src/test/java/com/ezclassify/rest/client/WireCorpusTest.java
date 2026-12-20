@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.ezclassify.rest.contract.CrosswalkOutcome;
 import com.ezclassify.rest.contract.CrosswalkTranslationResult;
+import com.ezclassify.rest.contract.Health;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -41,9 +42,9 @@ class WireCorpusTest {
   void exactLiteralCoverage() throws Exception {
     var corpus = corpus();
     corpus.requireIds(WireCaseDrivers.DRIVERS.keySet());
-    assertEquals(135, corpus.cases.size());
+    assertEquals(136, corpus.cases.size());
     assertEquals(
-        109,
+        110,
         WireCaseDrivers.DRIVERS.values().stream()
             .filter(v -> v == WireCaseDrivers.Boundary.PUBLIC)
             .count());
@@ -113,7 +114,7 @@ class WireCorpusTest {
             }
           } catch (Throwable error) {
             handlerFailures.add(error);
-            byte[] bytes = "{\"error\":\"unrecorded request\"}".getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = "{\"message\":\"unrecorded request\"}".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(500, bytes.length);
             exchange.getResponseBody().write(bytes);
           } finally {
@@ -180,15 +181,19 @@ class WireCorpusTest {
         var body =
             c.responseBody().isJsonObject() ? c.responseBody().getAsJsonObject() : new JsonObject();
         assertEquals(optional(body, "code"), error.code(), c.id());
-        assertEquals(optional(body, "detail"), error.detail(), c.id());
-        if (body.has("error"))
-          assertEquals(body.get("error").getAsString(), error.getMessage(), c.id());
-        if ("guide_not_found".equals(error.code()))
+        if (body.has("detail"))
+          assertEquals(body.get("detail"), WireJson.toTree(error.detail()), c.id());
+        else assertNull(error.detail(), c.id());
+        if (body.has("message"))
+          assertEquals(body.get("message").getAsString(), error.getMessage(), c.id());
+        if ("NOT_FOUND".equals(error.code())
+            && error.detail() != null
+            && error.detail().resource() != null
+            && "guide".equals(error.detail().resource().kind()))
           assertInstanceOf(GuideNotFoundException.class, error, c.id());
         if ("WORK_LIMIT".equals(error.code())) {
           var limited = assertInstanceOf(WorkLimitException.class, error, c.id());
-          assertEquals(
-              error.detail().substring("workLimit: ".length()), limited.limit().toWire(), c.id());
+          assertEquals(error.detail().limit(), limited.limit().toWire(), c.id());
         }
       } else {
         assertNull(thrown, c.id());
@@ -201,11 +206,11 @@ class WireCorpusTest {
           assertEquals(c.responseBody().getAsJsonObject().get("contexts"), WireJson.toTree(value));
         else if (c.id().equals("ctx-versions.ok"))
           assertEquals(c.responseBody().getAsJsonObject().get("versions"), WireJson.toTree(value));
-        else if (value instanceof PingResult ping) {
+        else if (value instanceof Health ping) {
           var body = c.responseBody().getAsJsonObject();
           assertEquals(body.get("engineVersion").getAsString(), ping.engineVersion());
-          assertEquals(body.get("engineSha").getAsString(), ping.engineSha());
-          assertEquals(body.get("gitTag").getAsString(), ping.gitTag());
+          assertEquals(body.get("openapiVersion").getAsString(), ping.openapiVersion());
+          assertEquals(body.get("abiVersion").getAsString(), ping.abiVersion());
         } else if (isSchemeResource(c.target())) {
           // A bare resource has no envelope and no Java projection, so the typed answer must carry
           // everything the server sent: a dropped member fails here, not only an invented one.

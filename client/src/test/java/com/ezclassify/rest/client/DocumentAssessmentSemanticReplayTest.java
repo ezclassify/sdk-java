@@ -209,7 +209,9 @@ class DocumentAssessmentSemanticReplayTest {
         object(SEMANTIC.resolve("document-assessment.contract.json")).getAsJsonArray("cases");
     Deque<JsonObject> outputs = new ArrayDeque<>();
     for (JsonElement item : cases) {
-      outputs.add(recordings.getAsJsonObject(string(item.getAsJsonObject(), "requestId")));
+      String id = string(item.getAsJsonObject(), "requestId");
+      if (!requests.getAsJsonObject(id).has("invalidInputRecipes"))
+        outputs.add(recordings.getAsJsonObject(id));
     }
     List<String> expected = new ArrayList<>();
     try (ReplayServer server = new ReplayServer(outputs, captured)) {
@@ -228,6 +230,13 @@ class DocumentAssessmentSemanticReplayTest {
         EzClassifyContext context =
             contexts.computeIfAbsent(
                 key, k -> EzClassifyClient.connect(server.url(), k.id(), k.version()));
+        if (request.has("invalidInputRecipes")) {
+          assertLocalRefusal(
+              context,
+              request.getAsJsonArray("invalidInputRecipes"),
+              output.getAsJsonObject("error"));
+          continue;
+        }
         expected.add(key.path() + route + "\n" + request);
         if (output.has("error")) {
           JsonObject expectedError = output.getAsJsonObject("error");
@@ -236,20 +245,48 @@ class DocumentAssessmentSemanticReplayTest {
                   EzClassifyClientException.class, () -> context.postJson(route, request));
           assertEquals(string(expectedError, "message"), error.getMessage());
           assertEquals(string(expectedError, "code"), error.code());
-          assertEquals(string(expectedError, "detail"), error.detail());
+          assertEquals(expectedError.get("detail"), WireJson.toTree(error.detail()));
           continue;
         }
         JsonObject received = context.postJson(route, request);
         assertEquals(output, received, requestId + " response changed");
         assertConcreteDto(operation, received, requestId);
       }
-      assertEquals(cases.size(), captured.size(), "one request per contract case");
-      for (int i = 0; i < cases.size(); i++) {
-        assertEquals(
-            expected.get(i),
-            captured.get(i),
-            string(cases.get(i).getAsJsonObject(), "requestId") + " request changed");
+      assertEquals(expected.size(), captured.size(), "only valid Unicode reaches the transport");
+      for (int i = 0; i < expected.size(); i++) {
+        assertEquals(expected.get(i), captured.get(i), "HTTP request " + i + " changed");
       }
+    }
+  }
+
+  private static void assertLocalRefusal(
+      EzClassifyContext context, JsonArray recipes, JsonObject expected) {
+    for (JsonElement item : recipes) {
+      JsonObject recipe = item.getAsJsonObject();
+      String encoding = string(recipe, "encoding");
+      if ("bytes-hex".equals(encoding)) {
+        // The Java client takes strings. A byte source must decode strictly first.
+        byte[] bytes = java.util.HexFormat.of().parseHex(string(recipe, "hex"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+            java.nio.charset.CharacterCodingException.class,
+            () -> StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)));
+        continue;
+      }
+      String text =
+          switch (encoding) {
+            case "utf-16-code-units-hex" ->
+                Character.toString((char) Integer.parseInt(string(recipe, "hex"), 16));
+            case "escaped-code-unit" ->
+                com.google.gson.JsonParser.parseString("\"" + string(recipe, "escaped") + "\"")
+                    .getAsString();
+            default -> throw new AssertionError(encoding);
+          };
+      InvalidInputException failure =
+          org.junit.jupiter.api.Assertions.assertThrows(
+              InvalidInputException.class, () -> context.document().audit(text));
+      assertEquals(0, failure.statusCode());
+      assertEquals(string(expected, "code"), failure.code());
+      assertEquals(expected.get("detail"), WireJson.toTree(failure.detail()));
     }
   }
 
@@ -342,8 +379,8 @@ class DocumentAssessmentSemanticReplayTest {
           org.junit.jupiter.api.Assertions.assertThrows(
               EzClassifyClientException.class, () -> context.document().audit("input"));
       assertEquals("stale recording", error.getMessage());
-      assertEquals("STALE_REFERENCE", error.code());
-      assertEquals("finding", error.detail());
+      assertEquals("CONFLICT", error.code());
+      assertEquals("stale-manual-selection", error.detail().reason());
     }
   }
 
@@ -360,7 +397,7 @@ class DocumentAssessmentSemanticReplayTest {
                 + "\"wholeCoversParts\":null,\"unmarkedSpans\":[],"
                 + "\"proceduralFlags\":[\"alias → concept\"],\"overallVerdict\":\"needs-review\","
                 + "\"vocabulary\":null,\"documentDigest\":\"sha256:café\","
-                + "\"guideAssessment\":null,\"limitations\":[]}}");
+                + "\"guideAssessment\":null,\"limitations\":[]},\"responseProjection\":{\"profile\":\"full\",\"detailsComplete\":true,\"omittedFields\":[],\"counts\":{\"nominations\":0,\"guideUnits\":0,\"evidenceSpans\":0}}}");
     JsonObject recording = new JsonObject();
     recording.add("output", expected);
     List<String> captured = new ArrayList<>();
@@ -376,9 +413,8 @@ class DocumentAssessmentSemanticReplayTest {
   }
 
   private static void roundTripPublicEnvelope(JsonObject testCase, JsonElement output) {
-    ContextDocumentAuditResult dto = WireJson.fromTree(output, ContextDocumentAuditResult.class);
-    assertNotNull(dto.resolution());
-    assertNotNull(WireJson.toTree(dto));
+    assertConcreteDto(
+        string(testCase, "operation"), output.getAsJsonObject(), string(testCase, "requestId"));
   }
 
   private static void assertAssertion(JsonElement root, JsonObject assertion, String requestId) {
@@ -544,7 +580,7 @@ class DocumentAssessmentSemanticReplayTest {
             int status = 200;
             if (errorResponse && path.endsWith("/document/audit")) {
               response =
-                  "{\"error\":\"stale recording\",\"code\":\"STALE_REFERENCE\",\"detail\":\"finding\"}";
+                  "{\"message\":\"stale recording\",\"code\":\"CONFLICT\",\"detail\":{\"reason\":\"stale-manual-selection\"}}";
               status = 409;
             } else if ("POST".equals(exchange.getRequestMethod())) {
               captured.add(
@@ -556,12 +592,8 @@ class DocumentAssessmentSemanticReplayTest {
               JsonObject output = recording.getAsJsonObject("output");
               if (output.has("error")) {
                 JsonObject semanticError = output.getAsJsonObject("error");
-                JsonObject wireError = new JsonObject();
-                wireError.addProperty("error", string(semanticError, "message"));
-                wireError.addProperty("code", string(semanticError, "code"));
-                wireError.addProperty("detail", string(semanticError, "detail"));
-                response = wireError.toString();
-                status = 422;
+                response = semanticError.toString();
+                status = "CONFLICT".equals(string(semanticError, "code")) ? 409 : 400;
               } else response = output.toString();
             } else response = resolutionFor(path);
             exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");

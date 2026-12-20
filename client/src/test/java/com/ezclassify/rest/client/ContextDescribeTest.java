@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ezclassify.rest.contract.CtxDescribeResponseBody;
+import com.ezclassify.rest.contract.ContextDescription;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +38,7 @@ class ContextDescribeTest {
       EzClassifyContext context = stub.newClient().context("records", "1.0.0");
       assertEquals(1, stub.requestCount());
 
-      CtxDescribeResponseBody described = context.describeContext();
+      ContextDescription described = context.describeContext();
       context.clearCache();
       assertEquals(described, context.describeContext());
       assertEquals(1, stub.requestCount(), "held at connect; clearCache leaves connection state");
@@ -60,8 +60,7 @@ class ContextDescribeTest {
   void componentsTheContextDoesNotDeclareReadAsEmpty() throws Exception {
     try (ClientStubServer stub =
         new ClientStubServer(Map.of(PINNED, description("1.0.0", "1.0.0", "")), "1.0.0")) {
-      CtxDescribeResponseBody described =
-          stub.newClient().context("records", "1.0.0").describeContext();
+      ContextDescription described = stub.newClient().context("records", "1.0.0").describeContext();
       assertTrue(described.guides().isEmpty());
       assertTrue(described.crosswalks().isEmpty());
       assertNull(described.access());

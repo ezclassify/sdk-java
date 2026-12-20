@@ -13,9 +13,9 @@ import com.ezclassify.rest.contract.FormatView;
 import com.ezclassify.rest.contract.LabelPresetView;
 import com.ezclassify.rest.contract.ProcessingRole;
 import com.ezclassify.rest.contract.RenderFormatMode;
-import com.ezclassify.rest.contract.Rollup;
 import com.ezclassify.rest.contract.SchemeScope;
 import com.ezclassify.rest.contract.SchemeSummary;
+import com.ezclassify.rest.contract.SortType;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,21 +39,21 @@ class ContextSchemeResourceTest {
 
   private static final String SUMMARY =
       "{\"id\":\"district\",\"version\":\"1.0.0\",\"name\":\"District\",\"description\":\"A district scheme.\","
-          + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
+          + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultOutputFormat\":\"long\","
           + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
           + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
           + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
-          + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
+          + "\"roleFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
 
   private static final String CONCEPTS =
       "[{\"id\":\"PUBLIC\",\"name\":\"Public\",\"views\":{\"default\":\"PUBLIC\"},\"categories\":[\"level\"],"
           + "\"parents\":[],\"position\":0,\"aliases\":[],\"rank\":-100}]";
 
   private static final String CATEGORIES =
-      "[{\"id\":\"level\",\"label\":\"Level\",\"required\":true,\"single\":true,\"rollup\":\"max\","
-          + "\"sort\":\"position\",\"scopes\":[\"banner\"],\"position\":0,\"hierarchyRoot\":true,"
+      "[{\"id\":\"level\",\"label\":\"Level\",\"required\":true,\"single\":true,"
+          + "\"sort\":[\"position\"],\"scopes\":[\"banner\"],\"position\":0,\"hierarchyRoot\":true,"
           + "\"defaultConcept\":\"PUBLIC\"},"
-          + "{\"id\":\"caveats\",\"label\":\"Caveats\",\"required\":false,\"single\":false,\"rollup\":\"union\","
+          + "{\"id\":\"caveats\",\"label\":\"Caveats\",\"required\":false,\"single\":false,"
           + "\"sort\":[\"position\",\"alphabetical\"],\"positionOverrides\":{\"DNF\":2}}]";
 
   private static final String FORMATS =
@@ -205,14 +205,14 @@ class ContextSchemeResourceTest {
       assertEquals("1.0.0", summary.version());
       assertEquals("District", summary.name());
       assertEquals("banner", summary.defaultScope());
-      assertEquals("long", summary.defaultRenderFormat());
+      assertEquals("long", summary.defaultOutputFormat());
       assertEquals(Boolean.TRUE, summary.roleAware());
       assertTrue(summary.hasParts());
       assertTrue(summary.hasWholeCategoryRequirements());
       assertEquals("HIGH", summary.marking());
       assertEquals("banners", summary.vocabulary().get("whole").plural());
       assertEquals("Handbooks", summary.referenceSurfaceLabel().plural());
-      assertEquals(List.of("short"), summary.contextFormats().part());
+      assertEquals(List.of("short"), summary.roleFormats().part());
     }
   }
 
@@ -226,19 +226,19 @@ class ContextSchemeResourceTest {
   }
 
   @Test
-  void categoriesDecodeInDeclaredOrderWithTheirRollupAndSortAsSent() throws Exception {
+  void categoriesDecodeInDeclaredOrderWithTypedSortCriteria() throws Exception {
     try (ClientStubServer stub = stub()) {
       List<CategoryView> categories = scheme(stub).categories();
       assertEquals(List.of("level", "caveats"), categories.stream().map(CategoryView::id).toList());
       CategoryView level = categories.get(0);
-      assertEquals(Rollup.MAX, level.rollup());
+
       assertEquals(Boolean.TRUE, level.required());
       assertEquals(List.of("banner"), level.scopes());
-      assertEquals("position", level.sort());
+      assertEquals(List.of(SortType.POSITION), level.sort());
       assertEquals("PUBLIC", level.defaultConcept());
       CategoryView caveats = categories.get(1);
-      assertEquals(Rollup.UNION, caveats.rollup());
-      assertEquals(List.of("position", "alphabetical"), caveats.sort());
+
+      assertEquals(List.of(SortType.POSITION, SortType.ALPHABETICAL), caveats.sort());
       assertEquals(2.0, caveats.positionOverrides().get("DNF"));
     }
   }
@@ -330,7 +330,7 @@ class ContextSchemeResourceTest {
     try (ClientStubServer stub = stub()) {
       stub.setStatus(PREFIX + "/scheme/formats", 404);
       stub.setResponse(
-          PREFIX + "/scheme/formats", "{\"error\":\"scheme_not_found\",\"code\":\"NOT_FOUND\"}");
+          PREFIX + "/scheme/formats", "{\"message\":\"Scheme not found.\",\"code\":\"NOT_FOUND\"}");
       EzClassifyClientException error =
           assertThrows(
               EzClassifyClientException.class, () -> context(stub).schemes().get("nope").formats());

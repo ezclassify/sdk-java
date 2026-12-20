@@ -1,6 +1,7 @@
 package com.ezclassify.rest.client;
 
-import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.MarkingInput;
+import com.ezclassify.rest.contract.ProcessingRole;
 import java.util.Objects;
 
 /**
@@ -11,20 +12,20 @@ import java.util.Objects;
 public final class AggregateOptions {
   private final String inputFormat;
   private final String outputFormat;
-  private final String surface;
-  private final ProcessingContext context;
+  private final String scope;
+  private final ProcessingRole role;
+  private final MarkingInput whole;
 
-  private AggregateOptions(
-      String inputFormat, String outputFormat, String surface, ProcessingContext context) {
-    context = OptionSnapshots.context(context);
-    this.inputFormat = inputFormat;
-    this.outputFormat = outputFormat;
-    this.surface = surface;
-    this.context = context;
+  private AggregateOptions(Builder builder) {
+    this.inputFormat = builder.inputFormat;
+    this.outputFormat = builder.outputFormat;
+    this.scope = builder.scope;
+    this.role = builder.role;
+    this.whole = OptionSnapshots.whole(builder.whole);
   }
 
   /**
-   * The declared input view or form; null lets the server recognize it.
+   * The format to read, or null for recognition.
    *
    * @return the option, or null when omitted
    */
@@ -33,7 +34,7 @@ public final class AggregateOptions {
   }
 
   /**
-   * The declared output address; null uses the server default.
+   * The format to render, or null for the scheme default.
    *
    * @return the option, or null when omitted
    */
@@ -42,36 +43,45 @@ public final class AggregateOptions {
   }
 
   /**
-   * The declared surface; null leaves the server default.
+   * Judge only this scheme scope. Omit it to judge the complete marking.
    *
    * @return the option, or null when omitted
    */
-  public String surface() {
-    return surface;
+  public String scope() {
+    return scope;
   }
 
   /**
-   * Return a defensive copy of context.
+   * Contributor role. Omit it to aggregate wholes.
    *
    * @return the option, or null when omitted
    */
-  public ProcessingContext context() {
-    return OptionSnapshots.context(context);
+  public ProcessingRole role() {
+    return role;
+  }
+
+  /**
+   * The whole containing these parts, as text, assertions or both.
+   *
+   * @return the option, or null when omitted
+   */
+  public MarkingInput whole() {
+    return whole;
   }
 
   @Override
   public boolean equals(Object other) {
-    if (this == other) return true;
-    if (!(other instanceof AggregateOptions that)) return false;
-    return Objects.equals(inputFormat, that.inputFormat)
+    return other instanceof AggregateOptions that
+        && Objects.equals(inputFormat, that.inputFormat)
         && Objects.equals(outputFormat, that.outputFormat)
-        && Objects.equals(surface, that.surface)
-        && Objects.equals(context, that.context);
+        && Objects.equals(scope, that.scope)
+        && Objects.equals(role, that.role)
+        && Objects.equals(whole, that.whole);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(inputFormat, outputFormat, surface, context);
+    return Objects.hash(inputFormat, outputFormat, scope, role, whole);
   }
 
   @Override
@@ -80,10 +90,12 @@ public final class AggregateOptions {
         + inputFormat
         + ", outputFormat="
         + outputFormat
-        + ", surface="
-        + surface
-        + ", context="
-        + context
+        + ", scope="
+        + scope
+        + ", role="
+        + role
+        + ", whole="
+        + whole
         + "]";
   }
 
@@ -111,13 +123,14 @@ public final class AggregateOptions {
 
     private String inputFormat;
     private String outputFormat;
-    private String surface;
-    private ProcessingContext context;
+    private String scope;
+    private ProcessingRole role;
+    private MarkingInput whole;
 
     /**
-     * The declared input view or form; null lets the server recognize it.
+     * The format to read, or null for recognition.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder inputFormat(String value) {
@@ -126,9 +139,9 @@ public final class AggregateOptions {
     }
 
     /**
-     * The declared output address; null uses the server default.
+     * The format to render, or null for the scheme default.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder outputFormat(String value) {
@@ -137,34 +150,45 @@ public final class AggregateOptions {
     }
 
     /**
-     * The declared surface; null leaves the server default.
+     * Judge only this scheme scope. Omit it to judge the complete marking.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder surface(String value) {
-      this.surface = value;
+    public Builder scope(String value) {
+      this.scope = value;
       return this;
     }
 
     /**
-     * The caller-supplied marking role and whole-marking context.
+     * Contributor role. Omit it to aggregate wholes.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder context(ProcessingContext value) {
-      this.context = value;
+    public Builder role(ProcessingRole value) {
+      this.role = value;
       return this;
     }
 
     /**
-     * Snapshot these choices for an operation.
+     * The whole containing these parts, as text, assertions or both.
      *
-     * @return immutable options
+     * @param value the option, or null to omit it
+     * @return this builder
+     */
+    public Builder whole(MarkingInput value) {
+      this.whole = value;
+      return this;
+    }
+
+    /**
+     * Builds the options with the choices supplied so far.
+     *
+     * @return an immutable snapshot of these options
      */
     public AggregateOptions build() {
-      return new AggregateOptions(inputFormat, outputFormat, surface, context);
+      return new AggregateOptions(this);
     }
   }
 }

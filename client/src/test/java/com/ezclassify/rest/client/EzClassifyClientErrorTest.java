@@ -61,23 +61,23 @@ class EzClassifyClientErrorTest {
     var error =
         refusal(
             413,
-            "{\"error\":\"too much\",\"code\":\"WORK_LIMIT\",\"detail\":\"workLimit: sweep\"}");
+            "{\"message\":\"too much\",\"code\":\"WORK_LIMIT\",\"detail\":{\"limit\":\"sweep\"}}");
     WorkLimitException limited = assertInstanceOf(WorkLimitException.class, error);
     assertEquals(413, limited.statusCode());
     assertEquals(RecognitionLimit.SWEEP, limited.limit());
-    assertEquals("workLimit: sweep", limited.detail());
+    assertEquals("sweep", limited.detail().limit());
   }
 
   @Test
   void aWorkLimitWithoutADetailOrWithANewLimitStillDecodes() throws Exception {
     assertNull(
-        ((WorkLimitException) refusal(413, "{\"error\":\"too much\",\"code\":\"WORK_LIMIT\"}"))
+        ((WorkLimitException) refusal(413, "{\"message\":\"too much\",\"code\":\"WORK_LIMIT\"}"))
             .limit());
     RecognitionLimit future =
         ((WorkLimitException)
                 refusal(
                     413,
-                    "{\"error\":\"x\",\"code\":\"WORK_LIMIT\",\"detail\":\"workLimit: depth\"}"))
+                    "{\"message\":\"x\",\"code\":\"WORK_LIMIT\",\"detail\":{\"limit\":\"depth\"}}"))
             .limit();
     assertEquals(RecognitionLimit.Value.UNKNOWN, future.value());
     assertEquals("depth", future.toWire());
@@ -86,35 +86,46 @@ class EzClassifyClientErrorTest {
   @Test
   void eachNamedRefusalArrivesAsItsOwnType() throws Exception {
     assertInstanceOf(
-        BodyLimitException.class, refusal(413, "{\"error\":\"too big\",\"code\":\"BODY_LIMIT\"}"));
+        BodyLimitException.class,
+        refusal(413, "{\"message\":\"too big\",\"code\":\"BODY_LIMIT\"}"));
     assertInstanceOf(
         InvalidInputException.class,
-        refusal(400, "{\"error\":\"bad\",\"code\":\"INVALID_INPUT\",\"detail\":\"query: x\"}"));
-    assertInstanceOf(ServiceUnavailableException.class, refusal(503, "{\"error\":\"busy\"}"));
+        refusal(
+            400,
+            "{\"message\":\"bad\",\"code\":\"INVALID_INPUT\",\"detail\":{\"parameter\":\"x\"}}"));
     assertInstanceOf(
-        ServerTimeoutException.class, refusal(504, "{\"error\":\"Request timed out\"}"));
+        ServiceUnavailableException.class,
+        refusal(503, "{\"code\":\"UNAVAILABLE\",\"message\":\"busy\"}"));
+    assertInstanceOf(
+        ServerTimeoutException.class,
+        refusal(504, "{\"code\":\"TIMEOUT\",\"message\":\"Request timed out\"}"));
     assertInstanceOf(
         GuideNotFoundException.class,
-        refusal(404, "{\"error\":\"Guide not found\",\"code\":\"guide_not_found\"}"));
+        refusal(
+            404,
+            "{\"message\":\"Guide not found\",\"code\":\"NOT_FOUND\",\"detail\":{\"resource\":{\"kind\":\"guide\",\"id\":\"missing\"}}}"));
   }
 
   @Test
   void anUnknownContextOrSchemeIsNotAnUnknownGuide() throws Exception {
     assertEquals(
         EzClassifyClientException.class,
-        refusal(404, "{\"error\":\"Context not found\"}").getClass());
+        refusal(404, "{\"message\":\"Context not found\"}").getClass());
     assertEquals(
         EzClassifyClientException.class,
-        refusal(404, "{\"error\":\"no scheme\",\"code\":\"scheme_not_found\"}").getClass());
+        refusal(
+                404,
+                "{\"message\":\"no scheme\",\"code\":\"NOT_FOUND\",\"detail\":{\"resource\":{\"kind\":\"scheme\",\"id\":\"missing\"}}}")
+            .getClass());
   }
 
   @Test
   void aStatusWithoutTheCodeThatNamesItStaysTheBaseType() throws Exception {
     assertEquals(
-        EzClassifyClientException.class, refusal(413, "{\"error\":\"too big\"}").getClass());
+        EzClassifyClientException.class, refusal(413, "{\"message\":\"too big\"}").getClass());
     assertEquals(
         EzClassifyClientException.class,
-        refusal(400, "{\"error\":\"bad\",\"code\":\"route_not_found\"}").getClass());
+        refusal(400, "{\"message\":\"bad\",\"code\":\"FUTURE_CODE\"}").getClass());
   }
 
   @Test

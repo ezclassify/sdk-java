@@ -117,13 +117,8 @@ final class ClientStubServer implements Closeable {
         + ",\"schemes\":[]}";
   }
 
-  /** A complete health answer reporting the given engine version and build. */
-  static String health(String engineVersion, String engineSha) {
+  static String health(String engineVersion) {
     return "{\"status\":\"ok\",\"engineVersion\":\""
-        + engineVersion
-        + "\",\"engineSha\":\""
-        + engineSha
-        + "\",\"gitTag\":\"v"
         + engineVersion
         + "\",\"openapiVersion\":\""
         + engineVersion
@@ -264,7 +259,7 @@ final class ClientStubServer implements Closeable {
     byte[] resp = routes.get(path);
     if (resp == null) {
       byte[] err =
-          ("{\"error\":\"no stub for path " + path + "\"}").getBytes(StandardCharsets.UTF_8);
+          ("{\"message\":\"no stub for path " + path + "\"}").getBytes(StandardCharsets.UTF_8);
       exchange.sendResponseHeaders(404, err.length);
       try (OutputStream os = exchange.getResponseBody()) {
         os.write(err);

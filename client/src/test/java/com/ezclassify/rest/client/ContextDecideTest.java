@@ -140,7 +140,7 @@ class ContextDecideTest {
 
       assertEquals(400, refused.statusCode());
       assertEquals("INVALID_INPUT", refused.code());
-      assertEquals("unknown-finding", refused.detail());
+      assertEquals("unknown-finding", refused.detail().reason());
       assertEquals(1, stub.requestCount(unknownFinding.target()));
     }
   }
@@ -216,7 +216,7 @@ class ContextDecideTest {
       assertThrows(
           IllegalArgumentException.class, () -> ctx.document().decide(null, decision(), ACTOR));
       assertThrows(
-          IllegalArgumentException.class,
+          InvalidInputException.class,
           () -> ctx.document().decide("bad \ud800 surrogate", decision(), ACTOR));
       assertEquals(0, stub.requestCount());
     }
@@ -235,9 +235,9 @@ class ContextDecideTest {
           new ClientStubServer(
               Map.of(
                   route,
-                  "{\"error\":\"refused\",\"code\":\"INVALID_INPUT\",\"detail\":\""
+                  "{\"message\":\"refused\",\"code\":\"INVALID_INPUT\",\"detail\":{\"reason\":\""
                       + detail
-                      + "\"}"),
+                      + "\"}}"),
               "1.0.0")) {
         stub.setStatus(route, 400);
 
@@ -253,7 +253,7 @@ class ContextDecideTest {
                             oddActor,
                             DocumentOptions.builder().documentDate("2026-02-30").build()));
 
-        assertEquals(detail, refused.detail());
+        assertEquals(detail, refused.detail().reason());
         assertEquals(1, stub.requestCount(route));
         JsonObject sent = JsonParser.parseString(stub.lastRequest().body()).getAsJsonObject();
         assertEquals("   ", sent.getAsJsonObject("actor").get("id").getAsString());

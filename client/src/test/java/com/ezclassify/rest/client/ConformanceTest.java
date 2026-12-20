@@ -370,16 +370,7 @@ class ConformanceTest {
         return null;
       case "process":
         path = ctxBase + "/scheme/process";
-        // arg0 is marking text in most plans, but the scope-transport plan drives process from
-        // facts already chosen (an assertion array), which the wire carries as `assertions` beside
-        // an empty `input`. arg1 is an optional options object. Route each shape to the matching
-        // request field so distinct cases produce distinct request bodies.
-        if (args.size() > 0 && args.get(0) instanceof List) {
-          body.put("input", "");
-          body.put("assertions", args.get(0));
-        } else {
-          body.put("input", s0);
-        }
+        putExclusiveInput(body, args, s0);
         putOptions(body, args, 1);
         break;
       case "validate":
@@ -392,11 +383,6 @@ class ConformanceTest {
         putExclusiveInput(body, args, s0);
         putOptions(body, args, 1);
         break;
-      case "normalize":
-        path = ctxBase + "/scheme/normalize";
-        body.put("input", s0);
-        putOptions(body, args, 1);
-        break;
       case "scan":
         path = ctxBase + "/scheme/scan";
         body.put("text", s0);
@@ -404,7 +390,7 @@ class ConformanceTest {
         break;
       case "aggregate":
         path = ctxBase + "/scheme/aggregate";
-        body.put("inputs", arr0);
+        body.put("markings", arr0);
         putOptions(body, args, 1);
         break;
       case "aggregateAssertions":
@@ -419,7 +405,8 @@ class ConformanceTest {
         // The second argument is the optional render format-id string.
         path = ctxBase + "/scheme/render";
         body.put("assertions", arr0);
-        if (args.size() > 1 && args.get(1) instanceof String format) body.put("format", format);
+        if (args.size() > 1 && args.get(1) instanceof String format)
+          body.put("outputFormat", format);
         break;
       case "diff":
         path = ctxBase + "/scheme/diff";
@@ -438,8 +425,7 @@ class ConformanceTest {
       case "evaluateGuide":
         if (guideId == null || guideData == null) return null;
         path = ctxBase + "/guide/evaluate";
-        body.put("guideId", guideId);
-        body.put("selectedRuleIds", arr0);
+        body.put("selections", List.of(Map.of("guideId", guideId, "ruleIds", arr0)));
         break;
       case "evaluateMany":
         if (guideId == null || guideData == null) return null;
@@ -483,7 +469,7 @@ class ConformanceTest {
     if (!args.isEmpty() && args.get(0) instanceof List) {
       body.put("assertions", args.get(0));
     } else {
-      body.put("input", text);
+      body.put("marking", text);
     }
   }
 

@@ -13,8 +13,8 @@ direction, and the required boundary gates.
 [`pom.xml`](pom.xml) is the parent reactor. Modules:
 
 - [`client/`](client/): the published artifact. A Context-only HTTP client for the EzClassify
-  REST API in `com.ezclassify.rest.client`, and the REST contract records generated from OpenAPI
-  and JSON Schemas under [`vendor/spec/`](vendor/spec/) in `com.ezclassify.rest.contract`, plus
+  REST API in `com.ezclassify.rest.client`, and the REST contract types generated from the OpenAPI document
+  under [`vendor/spec/`](vendor/spec/) in `com.ezclassify.rest.contract`, plus
   the small Java-native contract projections. The server-resolved Context selects the composed
   scheme and related policy artifacts.
 - [`examples/sdk-tour/`](examples/sdk-tour/): runnable example exercising the HTTP client

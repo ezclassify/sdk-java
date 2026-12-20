@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test;
 
 class Utf8OffsetsTest {
   @Test
+  void slicesTheExactUtf8RangeWithoutNormalization() {
+    String text = "é 😀 e\u0301 critical";
+    assertEquals("😀 e\u0301", Utf8Offsets.slice(text, new TextSpan(3, 11)));
+    assertEquals("critical", Utf8Offsets.slice(text, new TextSpan(12, 20)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Utf8Offsets.slice(text, new TextSpan(4, 11)));
+    assertThrows(IllegalArgumentException.class, () -> Utf8Offsets.slice(text, new TextSpan(3, 1)));
+  }
+
+  @Test
   void convertsAsciiOffsetsInBothDirections() {
     assertEquals(3, Utf8Offsets.toStringIndex("abc\r\ndef", 3));
     assertEquals(5, Utf8Offsets.toByteOffset("abc\r\ndef", 5));

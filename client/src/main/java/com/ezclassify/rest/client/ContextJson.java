@@ -3,13 +3,12 @@ package com.ezclassify.rest.client;
 import com.ezclassify.rest.contract.AggregateResult;
 import com.ezclassify.rest.contract.Assertion;
 import com.ezclassify.rest.contract.Change;
-import com.ezclassify.rest.contract.CollectedNotice;
 import com.ezclassify.rest.contract.ContextOperationResult;
 import com.ezclassify.rest.contract.ContextResolution;
-import com.ezclassify.rest.contract.DocumentResponseProjection;
 import com.ezclassify.rest.contract.ExplanationTrace;
 import com.ezclassify.rest.contract.Fix;
 import com.ezclassify.rest.contract.GuideBreakdownEntry;
+import com.ezclassify.rest.contract.Notice;
 import com.ezclassify.rest.contract.ValidationError;
 import com.ezclassify.rest.contract.Warning;
 import com.google.gson.JsonArray;
@@ -32,7 +31,7 @@ final class ContextJson {
 
   /**
    * The canonical constructor of a Context envelope record. Every Context operation returns its own
-   * nominal envelope type with the same three components, so the projection from {@link
+   * nominal envelope type with the same two components, so the projection from {@link
    * ContextOperationResult} is one shape applied many times rather than one method per operation.
    *
    * @param <T> the operation-specific result type
@@ -45,10 +44,9 @@ final class ContextJson {
      *
      * @param resolution the resolved Context composition
      * @param result the operation result
-     * @param responseProjection the projection the server applied, or {@code null}
      * @return the operation's envelope record
      */
-    R create(ContextResolution resolution, T result, DocumentResponseProjection responseProjection);
+    R create(ContextResolution resolution, T result);
   }
 
   /**
@@ -61,7 +59,7 @@ final class ContextJson {
    * @return the operation's envelope record
    */
   static <T, R> R project(ContextOperationResult<T> value, Envelope<T, R> envelope) {
-    return envelope.create(value.resolution(), value.result(), value.responseProjection());
+    return envelope.create(value.resolution(), value.result());
   }
 
   /** Parse a JSON array of strings into an insertion-ordered list; empty when absent. */
@@ -144,8 +142,8 @@ final class ContextJson {
   }
 
   /** Parse collected notices, refusing a required flag that is not a JSON boolean. */
-  static List<CollectedNotice> collectedNotices(JsonArray arr) {
-    return WireJson.projectedListFromTree(arr, CollectedNotice.class);
+  static List<Notice> collectedNotices(JsonArray arr) {
+    return WireJson.projectedListFromTree(arr, Notice.class);
   }
 
   /** Parse the aggregate wire shape into an {@link AggregateResult}. */

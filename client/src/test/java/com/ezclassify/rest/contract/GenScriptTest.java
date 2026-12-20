@@ -34,7 +34,6 @@ class GenScriptTest {
     Path moduleDir = Path.of(System.getProperty("user.dir"));
     Path script = moduleDir.resolve("scripts/gen.mjs");
     // The committed vendor schemas are the generator's real input.
-    Path schemasDir = moduleDir.resolveSibling("vendor/spec/json-schemas");
     Path outputDir = Files.createTempDirectory("java-types-gen");
     Path openapi = moduleDir.resolveSibling("vendor/spec/openapi.yaml");
 
@@ -43,7 +42,6 @@ class GenScriptTest {
                 List.of(
                     "node",
                     script.toString(),
-                    schemasDir.toString(),
                     outputDir.toString(),
                     "com.ezclassify.rest.contract",
                     openapi.toString()))
@@ -67,7 +65,6 @@ class GenScriptTest {
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                 outputDir.toString(),
                 "com.ezclassify.rest.contract",
                 moduleDir.resolveSibling("vendor/spec/openapi.yaml").toString())
@@ -77,18 +74,14 @@ class GenScriptTest {
     String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     assertEquals(0, process.waitFor(), () -> "generator failed:\n" + output);
 
-    // A component the schema describes carries that text, with markdown code spans as {@code}.
-    String categoryAccess = Files.readString(outputDir.resolve("CategoryAccessResult.java"));
-    assertTrue(categoryAccess.contains("@param missingDisplay Resolved operational display"));
-    assertTrue(categoryAccess.contains("{@code missing}"), categoryAccess);
-    assertFalse(categoryAccess.contains("`"), categoryAccess);
-    // A component the schema leaves undescribed still gets a tag, so javadoc stays complete.
-    assertTrue(categoryAccess.contains("@param granted "), categoryAccess);
-    // Nested records document their components as well.
-    String guideView = Files.readString(outputDir.resolve("GuideViewResponse.java"));
-    assertTrue(guideView.contains("@param label "), guideView);
+    String concept = Files.readString(outputDir.resolve("ConceptSuggestion.java"));
+    assertTrue(concept.contains("@param order Zero-based dense ordinal"), concept);
+    assertTrue(concept.contains("{@code requires}"), concept);
+    assertFalse(concept.contains("`"), concept);
+    String detail = Files.readString(outputDir.resolve("ErrorDetail.java"));
+    assertTrue(detail.contains("@param kind "), detail);
     // Schema text never reaches the comment as raw markup.
-    String audit = Files.readString(outputDir.resolve("CtxDocumentAuditRequestBody.java"));
+    String audit = Files.readString(outputDir.resolve("ContextDocumentAuditRequest.java"));
     assertTrue(audit.contains("&#123;ctxId&#125;"), audit);
   }
 
@@ -101,7 +94,6 @@ class GenScriptTest {
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                 outputDir.toString(),
                 "com.ezclassify.rest.contract",
                 moduleDir.resolveSibling("vendor/spec/openapi.yaml").toString())
@@ -126,20 +118,6 @@ class GenScriptTest {
                 + "    java.util.List<TraceInference> inferences,"),
         explanationTrace);
     assertTrue(explanationTrace.contains("java.util.List<TraceEntry> entries"), explanationTrace);
-    String categoryAccess = Files.readString(outputDir.resolve("CategoryAccessResult.java"));
-    assertTrue(categoryAccess.contains("AccessRule rule"));
-    String accessRule = Files.readString(outputDir.resolve("AccessRule.java"));
-    assertTrue(accessRule.contains("GTE = new AccessRule(\"gte\""));
-    assertTrue(accessRule.contains("SUPERSET = new AccessRule(\"superset\""));
-    assertTrue(accessRule.contains("INCLUDES = new AccessRule(\"includes\""));
-    assertTrue(accessRule.contains("EXACT = new AccessRule(\"exact\""));
-    assertTrue(
-        accessRule.contains(
-            "public final class AccessRule extends ExpandableStringEnum<AccessRule.Value>"));
-    assertTrue(accessRule.contains("static AccessRule fromWire(String token)"));
-    assertTrue(accessRule.contains("static AccessRule fromString(String token)"));
-    assertFalse(Files.exists(outputDir.resolve("openapi")));
-
     String compilationStatus = Files.readString(outputDir.resolve("GuideCompilationStatus.java"));
     assertTrue(
         compilationStatus.contains(
@@ -156,7 +134,7 @@ class GenScriptTest {
     String evaluation = Files.readString(outputDir.resolve("EvaluationResult.java"));
     assertTrue(evaluation.contains("java.util.List<GuideRule> selectedRules"));
     String guideRule = Files.readString(outputDir.resolve("GuideRule.java"));
-    assertTrue(guideRule.contains("String id"));
+    assertTrue(guideRule.contains("RuleReference rule"));
     assertTrue(guideRule.contains("GuideRuleOutcome outcome"));
 
     assertTrue(
@@ -166,14 +144,11 @@ class GenScriptTest {
         Files.readString(outputDir.resolve("DocumentAuditReport.java")).contains("String whole"));
     assertTrue(
         Files.readString(outputDir.resolve("Fix.java"))
-            .contains("java.util.List<FixConceptReference> keeps"));
-    assertTrue(Files.readString(outputDir.resolve("Change.java")).contains("FixAction action"));
+            .contains("java.util.List<AssertionReference> keeps"));
+    assertTrue(Files.readString(outputDir.resolve("Change.java")).contains("ChangeAction action"));
     String schemeScope = Files.readString(outputDir.resolve("SchemeScope.java"));
     assertTrue(schemeScope.contains("String id"), schemeScope);
     assertTrue(schemeScope.contains("String label"), schemeScope);
-    assertFalse(schemeScope.contains("defaultValue"), schemeScope);
-    assertFalse(schemeScope.contains("JSON_FIELD_DEFAULT"), schemeScope);
-
     String crosswalkOutcome = Files.readString(outputDir.resolve("CrosswalkOutcome.java"));
     assertTrue(crosswalkOutcome.contains("Disposition disposition"));
     assertTrue(crosswalkOutcome.contains("CARRY = new Disposition(\"carry\""));
@@ -187,34 +162,20 @@ class GenScriptTest {
     assertTrue(crosswalkOutcome.contains("static Disposition fromWire(String token)"));
     String crosswalkTranslation =
         Files.readString(outputDir.resolve("CrosswalkTranslationResult.java"));
-    assertTrue(crosswalkTranslation.contains("ArtifactReference crosswalk"));
-    assertTrue(crosswalkTranslation.contains("ValidateResult source"));
-    assertTrue(crosswalkTranslation.contains("ValidateResult target"));
-    // Each variant tags itself with its own literal status, which stays a String.
-    assertTrue(crosswalkTranslation.contains("String status"));
-    assertTrue(crosswalkTranslation.contains("forbiddenBy"));
-    assertFalse(Files.exists(outputDir.resolve("AuditVerdict.java")));
-    assertFalse(Files.exists(outputDir.resolve("Confidence.java")));
-    assertFalse(Files.exists(outputDir.resolve("EffectiveTargetBasis.java")));
-    assertFalse(Files.exists(outputDir.resolve("GuideDecision.java")));
-    assertFalse(Files.exists(outputDir.resolve("Severity.java")));
-    try (var files = Files.list(outputDir)) {
-      assertFalse(files.anyMatch(path -> path.getFileName().toString().contains("<")));
-    }
-    // Each variant of the union names its own enum for `reason`, so the carrier's enum holds both
-    // vocabularies: a fact's reason and an output's reason both decode as declared values. Each
-    // variant's enum is still generated on its own.
-    String unrepresentable = Files.readString(outputDir.resolve("UnrepresentableValue.java"));
-    assertTrue(unrepresentable.contains("Reason reason"), unrepresentable);
-    assertTrue(unrepresentable.contains("String conceptId"), unrepresentable);
-    assertTrue(unrepresentable.contains("String output"), unrepresentable);
-    assertTrue(unrepresentable.contains("NO_FIELD = new Reason(\"no-field\""), unrepresentable);
+    assertTrue(crosswalkTranslation.contains("sealed interface CrosswalkTranslationResult"));
+    assertTrue(crosswalkTranslation.contains("ValidateResult source()"));
     assertTrue(
-        unrepresentable.contains(
-            "UNRESOLVED_CONTEXT = new Reason(\"unresolved-context\", Value.UNRESOLVED_CONTEXT)"),
-        unrepresentable);
-    assertTrue(Files.exists(outputDir.resolve("UnrepresentableFactReason.java")));
-    assertTrue(Files.exists(outputDir.resolve("UnrepresentableOutputReason.java")));
+        Files.readString(outputDir.resolve("CrosswalkCompletedTranslationResult.java"))
+            .contains("ValidateResult target"));
+    assertTrue(
+        Files.readString(outputDir.resolve("CrosswalkForbiddenTranslationResult.java"))
+            .contains("java.util.List<CrosswalkForbidMatch> forbiddenBy"));
+    assertTrue(
+        Files.readString(outputDir.resolve("UnrepresentableFact.java"))
+            .contains("UnrepresentableFactReason reason"));
+    assertTrue(
+        Files.readString(outputDir.resolve("UnrepresentableOutput.java"))
+            .contains("UnrepresentableOutputReason reason"));
   }
 
   @Test
@@ -225,7 +186,6 @@ class GenScriptTest {
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                 outputDir.toString(),
                 "com.ezclassify.rest.contract",
                 moduleDir.resolveSibling("vendor/spec/openapi.yaml").toString())
@@ -245,12 +205,9 @@ class GenScriptTest {
     assertTrue(
         syntaxType.contains("extends ExpandableStringEnum<FormatSyntaxType.Value>"), syntaxType);
     assertTrue(syntaxType.contains("\"xml-attributes\""), syntaxType);
-    // A field the contract spells as a scalar-or-structure union stays an opaque value.
     String category = Files.readString(outputDir.resolve("CategoryView.java"));
-    assertTrue(category.contains("Object sort,"), category);
+    assertTrue(category.contains("java.util.List<SortType> sort"), category);
     assertTrue(category.contains("String defaultConcept"), category);
-    // What an opaque field refers to is not part of the Java API, so nothing is published for it.
-    assertFalse(Files.exists(outputDir.resolve("SortType.java")));
   }
 
   @Test
@@ -274,7 +231,6 @@ class GenScriptTest {
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                 outputDir.toString(),
                 "com.ezclassify.rest.contract",
                 ambiguousOpenapi.toString())
@@ -302,7 +258,6 @@ class GenScriptTest {
           new ProcessBuilder(
                   "node",
                   moduleDir.resolve("scripts/gen.mjs").toString(),
-                  moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                   Files.createTempDirectory("java-reserved-enum-output").toString(),
                   "com.ezclassify.rest.contract",
                   openapi.toString())
@@ -329,7 +284,6 @@ class GenScriptTest {
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
                 Files.createTempDirectory("java-colliding-enum-output").toString(),
                 "com.ezclassify.rest.contract",
                 openapi.toString())
@@ -346,123 +300,27 @@ class GenScriptTest {
   }
 
   @Test
-  void recursiveDictionaryAliasFallsBackToOpaqueValuesWithoutOverflowing() throws Exception {
-    Path moduleDir = Path.of(System.getProperty("user.dir"));
-    Path schemasDir = Files.createTempDirectory("java-recursive-map-schemas");
-    try (var files = Files.list(moduleDir.resolveSibling("vendor/spec/json-schemas"))) {
-      for (Path source :
-          files.filter(path -> path.getFileName().toString().endsWith(".json")).toList()) {
-        Files.copy(source, schemasDir.resolve(source.getFileName()));
-      }
-    }
-    Files.writeString(
-        schemasDir.resolve("recursive-map.schema.json"),
-        """
-        {
-          "type": "object",
-          "properties": { "children": { "$ref": "#/definitions/RecursiveMap" } },
-          "required": ["children"],
-          "definitions": {
-            "RecursiveMap": {
-              "type": "object",
-              "additionalProperties": { "$ref": "#/definitions/RecursiveMap" }
-            }
-          }
-        }
-        """);
-    Path outputDir = Files.createTempDirectory("java-recursive-map-output");
-    Process process =
-        new ProcessBuilder(
-                "node",
-                moduleDir.resolve("scripts/gen.mjs").toString(),
-                schemasDir.toString(),
-                outputDir.toString(),
-                "com.ezclassify.rest.contract",
-                moduleDir.resolveSibling("vendor/spec/openapi.yaml").toString())
-            .directory(moduleDir.toFile())
-            .redirectErrorStream(true)
-            .start();
-    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-    assertEquals(0, process.waitFor(), () -> "generator failed:\n" + output);
-
-    String generated = Files.readString(outputDir.resolve("RecursiveMap.java"));
-    assertTrue(generated.contains("java.util.Map<String, Object> children"));
-  }
-
-  @Test
-  void aUnionPropertyTheVariantsDeclareAsDifferentTypesFailsGeneration() throws Exception {
+  void aTagThatSelectsTheWrongRecordFailsGeneration() throws Exception {
     Path moduleDir = Path.of(System.getProperty("user.dir"));
     String source = Files.readString(moduleDir.resolveSibling("vendor/spec/openapi.yaml"));
-    String outputDetail =
-        "        detail:\n"
-            + "          type: string\n"
-            + "          description: Human-readable detail, for a message rather than a branch.\n"
-            + "      required:\n"
-            + "        - output\n";
-    assertTrue(source.contains(outputDetail), "the reviewed UnrepresentableOutput must be present");
-    Path openapi = Files.createTempFile("java-incompatible-union-openapi", ".yaml");
+    Path openapi = Files.createTempFile("java-inconsistent-tag", ".yaml");
     Files.writeString(
         openapi,
-        source.replace(outputDetail, outputDetail.replace("type: string", "type: integer")));
+        source.replace(
+            "preset: \"#/components/schemas/PresetSuggestion\"",
+            "preset: \"#/components/schemas/ConceptSuggestion\""));
     Process process =
         new ProcessBuilder(
                 "node",
                 moduleDir.resolve("scripts/gen.mjs").toString(),
-                moduleDir.resolveSibling("vendor/spec/json-schemas").toString(),
-                Files.createTempDirectory("java-incompatible-union-output").toString(),
+                Files.createTempDirectory("java-inconsistent-tag").toString(),
                 "com.ezclassify.rest.contract",
                 openapi.toString())
             .directory(moduleDir.toFile())
             .redirectErrorStream(true)
             .start();
     String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-    assertFalse(process.waitFor() == 0, "a field with no single Java type must be rejected");
-    assertTrue(
-        output.contains("incompatible public union property at UnrepresentableValue.detail"),
-        output);
-  }
-
-  @Test
-  void aSchemaUnionWithAVariantThatIsNotAnObjectFailsGeneration() throws Exception {
-    Path moduleDir = Path.of(System.getProperty("user.dir"));
-    Path schemasDir = Files.createTempDirectory("java-mixed-union-schemas");
-    try (var files = Files.list(moduleDir.resolveSibling("vendor/spec/json-schemas"))) {
-      for (Path source :
-          files.filter(path -> path.getFileName().toString().endsWith(".json")).toList()) {
-        Files.copy(source, schemasDir.resolve(source.getFileName()));
-      }
-    }
-    Files.writeString(
-        schemasDir.resolve("mixed-holder.schema.json"),
-        """
-        {
-          "type": "object",
-          "properties": { "held": { "$ref": "#/definitions/MixedUnion" } },
-          "required": ["held"],
-          "definitions": {
-            "MixedUnion": {
-              "anyOf": [
-                { "type": "string" },
-                { "type": "object", "properties": { "name": { "type": "string" } } }
-              ]
-            }
-          }
-        }
-        """);
-    Process process =
-        new ProcessBuilder(
-                "node",
-                moduleDir.resolve("scripts/gen.mjs").toString(),
-                schemasDir.toString(),
-                Files.createTempDirectory("java-mixed-union-output").toString(),
-                "com.ezclassify.rest.contract",
-                moduleDir.resolveSibling("vendor/spec/openapi.yaml").toString())
-            .directory(moduleDir.toFile())
-            .redirectErrorStream(true)
-            .start();
-    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-    assertFalse(process.waitFor() == 0, "a union with a non-object variant must be rejected");
-    assertTrue(
-        output.contains("record union requires object variants with named properties"), output);
+    assertFalse(process.waitFor() == 0, "a tag must name its own branch");
+    assertTrue(output.contains("inconsistent discriminator mapping for Suggestion.preset"), output);
   }
 }

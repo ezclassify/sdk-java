@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 class EzClassifyClientPingTest {
 
   private static final String MATCHING_HEALTH =
-      ClientStubServer.health(SpecVersion.CLIENT_SPEC_VERSION, "abc");
-  private static final String SKEWED_HEALTH = ClientStubServer.health("9999.7.0", "def");
+      ClientStubServer.health(SpecVersion.CLIENT_SPEC_VERSION);
+  private static final String SKEWED_HEALTH = ClientStubServer.health("9999.7.0");
 
   private ClientStubServer stub;
   private Logger logger;

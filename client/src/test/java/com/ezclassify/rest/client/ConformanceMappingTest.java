@@ -25,21 +25,21 @@ class ConformanceMappingTest {
             new Mapping(
                 "process facts and options",
                 "process",
-                "[[{\"conceptId\":\"A\"}],{\"context\":{\"role\":\"part\"},\"parts\":[\"P\"],\"outputs\":[\"full\"]}]",
+                "[[{\"conceptId\":\"A\"}],{\"role\":\"whole\",\"document\":{\"parts\":[\"P\"]},\"outputs\":[\"full\"]}]",
                 "scheme/process",
-                "{\"input\":\"\",\"assertions\":[{\"conceptId\":\"A\"}],\"context\":{\"role\":\"part\"},\"parts\":[\"P\"],\"outputs\":[\"full\"]}"),
+                "{\"assertions\":[{\"conceptId\":\"A\"}],\"role\":\"whole\",\"document\":{\"parts\":[\"P\"]},\"outputs\":[\"full\"]}"),
             new Mapping(
                 "process text and chosen facts",
                 "process",
-                "[\"T\",{\"assertions\":[{\"conceptId\":\"A\"}],\"parts\":[\"P\"]}]",
+                "[\"T\",{\"assertions\":[{\"conceptId\":\"A\"}],\"document\":{\"parts\":[\"P\"]}}]",
                 "scheme/process",
-                "{\"input\":\"T\",\"assertions\":[{\"conceptId\":\"A\"}],\"parts\":[\"P\"]}"),
+                "{\"marking\":\"T\",\"assertions\":[{\"conceptId\":\"A\"}],\"document\":{\"parts\":[\"P\"]}}"),
             new Mapping(
                 "validate facts omit text",
                 "validate",
-                "[[{\"conceptId\":\"A\"}],{\"surface\":\"s\",\"context\":{\"partOf\":{\"rendered\":\"W\"},\"role\":\"part\"}}]",
+                "[[{\"conceptId\":\"A\"}],{\"scope\":\"s\",\"document\":{\"whole\":{\"marking\":\"W\"}},\"role\":\"part\"}]",
                 "scheme/validate",
-                "{\"assertions\":[{\"conceptId\":\"A\"}],\"surface\":\"s\",\"context\":{\"partOf\":{\"rendered\":\"W\"},\"role\":\"part\"}}"),
+                "{\"assertions\":[{\"conceptId\":\"A\"}],\"scope\":\"s\",\"document\":{\"whole\":{\"marking\":\"W\"}},\"role\":\"part\"}"),
             new Mapping(
                 "validate empty facts remain present",
                 "validate",
@@ -49,15 +49,15 @@ class ConformanceMappingTest {
             new Mapping(
                 "validate text role and view",
                 "validate",
-                "[\"T\",{\"inputFormat\":\"s/view\",\"parts\":[\"P\"],\"outputFormat\":\"full\",\"context\":{\"role\":\"part\"}}]",
+                "[\"T\",{\"inputFormat\":\"s/view\",\"document\":{\"parts\":[\"P\"]},\"outputFormat\":\"full\",\"role\":\"whole\"}]",
                 "scheme/validate",
-                "{\"input\":\"T\",\"inputFormat\":\"s/view\",\"parts\":[\"P\"],\"outputFormat\":\"full\",\"context\":{\"role\":\"part\"}}"),
+                "{\"marking\":\"T\",\"inputFormat\":\"s/view\",\"document\":{\"parts\":[\"P\"]},\"outputFormat\":\"full\",\"role\":\"whole\"}"),
             new Mapping(
                 "suggest facts omit text",
                 "suggest",
-                "[[{\"conceptId\":\"A\"}],{\"surface\":\"s\",\"outputFormat\":\"full\"}]",
+                "[[{\"conceptId\":\"A\"}],{\"scope\":\"s\",\"outputFormat\":\"full\"}]",
                 "scheme/suggest",
-                "{\"assertions\":[{\"conceptId\":\"A\"}],\"surface\":\"s\",\"outputFormat\":\"full\"}"),
+                "{\"assertions\":[{\"conceptId\":\"A\"}],\"scope\":\"s\",\"outputFormat\":\"full\"}"),
             new Mapping(
                 "suggest empty facts remain present",
                 "suggest",
@@ -67,39 +67,33 @@ class ConformanceMappingTest {
             new Mapping(
                 "suggest text carries options",
                 "suggest",
-                "[\"T\",{\"inputFormat\":\"full\",\"categoryId\":\"c\",\"context\":{\"role\":\"whole\"}}]",
+                "[\"T\",{\"inputFormat\":\"full\",\"filter\":\"c\",\"scope\":\"s\"}]",
                 "scheme/suggest",
-                "{\"input\":\"T\",\"inputFormat\":\"full\",\"categoryId\":\"c\",\"context\":{\"role\":\"whole\"}}"),
+                "{\"marking\":\"T\",\"inputFormat\":\"full\",\"filter\":\"c\",\"scope\":\"s\"}"),
             new Mapping(
                 "aggregate text carries options",
                 "aggregate",
-                "[[\"T\"],{\"outputFormat\":\"full\",\"surface\":\"s\",\"context\":{\"role\":\"whole\"}}]",
+                "[[\"T\"],{\"outputFormat\":\"full\",\"scope\":\"s\",\"role\":\"whole\"}]",
                 "scheme/aggregate",
-                "{\"inputs\":[\"T\"],\"outputFormat\":\"full\",\"surface\":\"s\",\"context\":{\"role\":\"whole\"}}"),
+                "{\"markings\":[\"T\"],\"outputFormat\":\"full\",\"scope\":\"s\",\"role\":\"whole\"}"),
             new Mapping(
                 "aggregate facts carries options",
                 "aggregateAssertions",
-                "[[[{\"conceptId\":\"A\"}]],{\"outputFormat\":\"full\",\"surface\":\"s\"}]",
+                "[[[{\"conceptId\":\"A\"}]],{\"outputFormat\":\"full\",\"scope\":\"s\"}]",
                 "scheme/aggregate",
-                "{\"assertionSets\":[[{\"conceptId\":\"A\"}]],\"outputFormat\":\"full\",\"surface\":\"s\"}"),
+                "{\"assertionSets\":[[{\"conceptId\":\"A\"}]],\"outputFormat\":\"full\",\"scope\":\"s\"}"),
             new Mapping(
-                "render positional format remains format",
+                "render positional output format",
                 "render",
                 "[[],\"full\"]",
                 "scheme/render",
-                "{\"assertions\":[],\"format\":\"full\"}"),
+                "{\"assertions\":[],\"outputFormat\":\"full\"}"),
             new Mapping(
                 "diff uses third argument options",
                 "diff",
                 "[\"A\",\"B\",{\"inputFormat\":\"full\"}]",
                 "scheme/diff",
                 "{\"a\":\"A\",\"b\":\"B\",\"inputFormat\":\"full\"}"),
-            new Mapping(
-                "normalize preserves its input format",
-                "normalize",
-                "[\"T\",{\"inputFormat\":\"full\"}]",
-                "scheme/normalize",
-                "{\"input\":\"T\",\"inputFormat\":\"full\"}"),
             new Mapping(
                 "scan preserves its input format",
                 "scan",
@@ -119,7 +113,7 @@ class ConformanceMappingTest {
 
   @TestFactory
   Stream<DynamicTest> conflictingOperandOverridesAreRefused() {
-    return Stream.of("[\"T\",{\"input\":\"other\"}]")
+    return Stream.of("[\"T\",{\"marking\":\"other\"}]")
         .map(
             args ->
                 DynamicTest.dynamicTest(

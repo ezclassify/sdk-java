@@ -11,10 +11,12 @@ import com.ezclassify.rest.contract.GuideActor;
 import com.ezclassify.rest.contract.GuideDeterminationInput;
 import com.ezclassify.rest.contract.GuideFindingDecision;
 import com.ezclassify.rest.contract.GuideFindingDetermination;
-import com.ezclassify.rest.contract.GuideRuleSelection;
-import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.GuideSelection;
+import com.ezclassify.rest.contract.MarkingDocument;
+import com.ezclassify.rest.contract.MarkingInput;
 import com.ezclassify.rest.contract.ProcessingRole;
 import com.ezclassify.rest.contract.RenderPreservation;
+import com.ezclassify.rest.contract.ScanDocumentMarkings;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -59,7 +61,7 @@ class RequestSchemaConformanceTest {
   private static final OpenApiSchemas SPEC = OpenApiSchemas.load();
 
   private static final Assertion LEVEL =
-      new Assertion("level", "HIGH", AssertionConfidence.CERTAIN, null, "parse", null, "H");
+      new Assertion("HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null);
 
   private static final GuideDeterminationInput DETERMINATIONS =
       new GuideDeterminationInput(
@@ -70,8 +72,7 @@ class RequestSchemaConformanceTest {
 
   private static final GuideActor ACTOR = new GuideActor("reviewer-1", "A. Reviewer");
 
-  private static final ProcessingContext PART_OF =
-      new ProcessingContext(ProcessingRole.PART, new ProcessingContext.PartOf("H//A", null));
+  private static final MarkingInput PART_OF = new MarkingInput("H//A", null);
 
   private static final List<String> PARTS = List.of("H//B");
 
@@ -97,10 +98,10 @@ class RequestSchemaConformanceTest {
                         ProcessOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .surface("portion")
+                            .scope("portion")
                             .assertions(List.of(LEVEL))
-                            .context(PART_OF)
-                            .parts(PARTS)
+                            .role(ProcessingRole.PART)
+                            .document(new MarkingDocument(PART_OF, PARTS))
                             .outputs(List.of("banner", "portion"))
                             .evaluateConditions(List.of("when-restricted"))
                             .suggestFor(List.of("level"))
@@ -116,9 +117,9 @@ class RequestSchemaConformanceTest {
                         ValidateOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .surface("portion")
-                            .context(PART_OF)
-                            .parts(PARTS)
+                            .scope("portion")
+                            .role(ProcessingRole.PART)
+                            .document(new MarkingDocument(PART_OF, PARTS))
                             .build())));
     c.put(
         "scheme.validate-facts",
@@ -130,9 +131,9 @@ class RequestSchemaConformanceTest {
                         List.of(LEVEL),
                         FactsValidateOptions.builder()
                             .outputFormat("banner")
-                            .surface("portion")
-                            .context(PART_OF)
-                            .parts(PARTS)
+                            .scope("portion")
+                            .role(ProcessingRole.PART)
+                            .document(new MarkingDocument(PART_OF, PARTS))
                             .build())));
     c.put(
         "scheme.explain",
@@ -145,10 +146,10 @@ class RequestSchemaConformanceTest {
                         ExplainOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .surface("portion")
+                            .scope("portion")
                             .assertions(List.of(LEVEL))
-                            .context(PART_OF)
-                            .parts(PARTS)
+                            .role(ProcessingRole.PART)
+                            .document(new MarkingDocument(PART_OF, PARTS))
                             .build())));
     c.put(
         "scheme.suggest",
@@ -161,7 +162,7 @@ class RequestSchemaConformanceTest {
                         SuggestOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .surface("portion")
+                            .scope("portion")
                             .filter("hi")
                             .includeGated(true)
                             .build())));
@@ -175,7 +176,7 @@ class RequestSchemaConformanceTest {
                         List.of(LEVEL),
                         FactsSuggestOptions.builder()
                             .outputFormat("banner")
-                            .surface("portion")
+                            .scope("portion")
                             .filter("hi")
                             .includeGated(true)
                             .build())));
@@ -198,8 +199,9 @@ class RequestSchemaConformanceTest {
                         AggregateOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .surface("portion")
-                            .context(PART_OF)
+                            .scope("portion")
+                            .role(ProcessingRole.PART)
+                            .whole(PART_OF)
                             .build())));
     c.put(
         "scheme.aggregate-assertions",
@@ -211,8 +213,9 @@ class RequestSchemaConformanceTest {
                         List.of(List.of(LEVEL)),
                         FactsAggregateOptions.builder()
                             .outputFormat("banner")
-                            .surface("portion")
-                            .context(PART_OF)
+                            .scope("portion")
+                            .role(ProcessingRole.PART)
+                            .whole(PART_OF)
                             .build())));
     c.put(
         "scheme.scan",
@@ -225,8 +228,8 @@ class RequestSchemaConformanceTest {
                         ScanOptions.builder()
                             .inputFormat("portion")
                             .outputFormat("banner")
-                            .documentWhole("H")
-                            .documentParts(List.of("A"))
+                            .document(
+                                new ScanDocumentMarkings(new MarkingInput("H", null), List.of("A")))
                             .build())));
     c.put(
         "scheme.render",
@@ -244,18 +247,21 @@ class RequestSchemaConformanceTest {
         "scheme.check-coverage",
         new Case(
             "scheme/check-coverage",
-            x -> x.scheme().checkCoverage(List.of("L"), "H", "portion", "banner")));
+            x -> x.scheme().checkCoverage("H", List.of("L"), "portion", "banner")));
     c.put("scheme.diff", new Case("scheme/diff", x -> x.scheme().diff("H", "L", "portion")));
     c.put("scheme.notices", new Case("scheme/notices", x -> x.scheme().notices(List.of(LEVEL))));
     c.put(
         "scheme.apply-preset",
         new Case("scheme/apply-preset", x -> x.scheme().applyPreset("default-label", "banner")));
     c.put("guide.scan", new Case("guide/scan", x -> x.guide().scan("secret text", "g1")));
-    c.put("guide.evaluate", new Case("guide/evaluate", x -> x.guide().evaluate("g1", "r1")));
     c.put(
-        "guide.evaluateMany",
+        "guide.evaluate",
         new Case(
-            "guide/evaluate", x -> x.guide().evaluateMany(new GuideRuleSelection("g1", "r1"))));
+            "guide/evaluate", x -> x.guide().evaluate(new GuideSelection("g1", List.of("r1")))));
+    c.put(
+        "guide.evaluate-empty",
+        new Case(
+            "guide/evaluate", x -> x.guide().evaluate(new GuideSelection("g1", List.of("r1")))));
     c.put(
         "access.check-map",
         new Case(
@@ -617,11 +623,11 @@ class RequestSchemaConformanceTest {
   @Test
   void declaredPropertiesFollowTheSchemaThroughItsRef() {
     assertEquals(
-        Set.of("input", "assertions", "inputFormat", "outputFormat", "context", "surface", "parts"),
+        Set.of("marking", "assertions", "inputFormat", "outputFormat", "role", "document", "scope"),
         SPEC.declaredProperties("post", CTX_PREFIX + "scheme/validate"));
     assertTrue(
         SPEC.declaredProperties("post", CTX_PREFIX + "scheme/aggregate")
-            .containsAll(Set.of("inputs", "assertionSets", "context")));
+            .containsAll(Set.of("markings", "assertionSets", "role", "document")));
   }
 
   @Test
@@ -630,7 +636,7 @@ class RequestSchemaConformanceTest {
         SPEC.validateRequest(
             "post",
             CTX_PREFIX + "scheme/process",
-            JsonParser.parseString("{\"input\":\"H\",\"undeclaredRequestMember\":true}"));
+            JsonParser.parseString("{\"marking\":\"H\",\"undeclaredRequestMember\":true}"));
     assertTrue(
         errors.stream().anyMatch(e -> e.contains("'undeclaredRequestMember'")), errors.toString());
   }
@@ -638,11 +644,8 @@ class RequestSchemaConformanceTest {
   @Test
   void validatorRejectsMissingRequiredFieldAndWrongType() {
     List<String> missing =
-        SPEC.validateRequest(
-            "post",
-            CTX_PREFIX + "scheme/process",
-            JsonParser.parseString("{\"surface\":\"portion\"}"));
-    assertTrue(missing.stream().anyMatch(e -> e.contains("'input'")), missing.toString());
+        SPEC.validateRequest("post", CTX_PREFIX + "scheme/render", JsonParser.parseString("{}"));
+    assertTrue(missing.stream().anyMatch(e -> e.contains("'assertions'")), missing.toString());
 
     List<String> wrongType =
         SPEC.validateRequest(
@@ -657,7 +660,7 @@ class RequestSchemaConformanceTest {
         SPEC.validateRequest(
             "post",
             CTX_PREFIX + "scheme/process",
-            JsonParser.parseString("{\"input\":\"H\",\"outputFormat\":7}"));
+            JsonParser.parseString("{\"marking\":\"H\",\"outputFormat\":7}"));
     assertFalse(notAString.isEmpty(), "a numeric outputFormat must be rejected");
   }
 
@@ -668,8 +671,8 @@ class RequestSchemaConformanceTest {
             "post",
             CTX_PREFIX + "scheme/process",
             JsonParser.parseString(
-                "{\"input\":\"H\",\"inputFormat\":\"portion\",\"outputFormat\":\"banner\","
-                    + "\"surface\":\"portion\"}"));
+                "{\"marking\":\"H\",\"inputFormat\":\"portion\",\"outputFormat\":\"banner\","
+                    + "\"scope\":\"portion\"}"));
     assertTrue(errors.isEmpty(), errors.toString());
   }
 }

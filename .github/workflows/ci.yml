@@ -143,13 +143,13 @@ jobs:
 
       # Provenance gate, part 2: nothing generated is committed, so the property
       # that matters is determinism. Two runs of the generator over the
-      # hash-verified schemas must produce identical output, or the build and
+      # hash-verified OpenAPI document must produce identical output, or the build and
       # the api-surface golden would not be reproducible.
       - name: Generator output is deterministic
         run: |
           npm --prefix tools ci --no-audit --no-fund
-          node client/scripts/gen.mjs vendor/spec/json-schemas client/target/regen-check/a com.ezclassify.rest.contract vendor/spec/openapi.yaml
-          node client/scripts/gen.mjs vendor/spec/json-schemas client/target/regen-check/b com.ezclassify.rest.contract vendor/spec/openapi.yaml
+          node client/scripts/gen.mjs client/target/regen-check/a com.ezclassify.rest.contract vendor/spec/openapi.yaml
+          node client/scripts/gen.mjs client/target/regen-check/b com.ezclassify.rest.contract vendor/spec/openapi.yaml
           diff -r client/target/regen-check/a client/target/regen-check/b
 
       - name: Working tree is clean

@@ -1,7 +1,7 @@
 package com.ezclassify.rest.client;
 
-import com.ezclassify.rest.contract.ProcessingContext;
-import java.util.List;
+import com.ezclassify.rest.contract.MarkingDocument;
+import com.ezclassify.rest.contract.ProcessingRole;
 import java.util.Objects;
 
 /**
@@ -12,27 +12,20 @@ import java.util.Objects;
 public final class ValidateOptions {
   private final String inputFormat;
   private final String outputFormat;
-  private final String surface;
-  private final ProcessingContext context;
-  private final List<String> parts;
+  private final String scope;
+  private final ProcessingRole role;
+  private final MarkingDocument document;
 
-  private ValidateOptions(
-      String inputFormat,
-      String outputFormat,
-      String surface,
-      ProcessingContext context,
-      List<String> parts) {
-    context = OptionSnapshots.context(context);
-    parts = parts == null ? null : List.copyOf(parts);
-    this.inputFormat = inputFormat;
-    this.outputFormat = outputFormat;
-    this.surface = surface;
-    this.context = context;
-    this.parts = parts;
+  private ValidateOptions(Builder builder) {
+    this.inputFormat = builder.inputFormat;
+    this.outputFormat = builder.outputFormat;
+    this.scope = builder.scope;
+    this.role = builder.role;
+    this.document = OptionSnapshots.document(builder.document);
   }
 
   /**
-   * The declared input view or form; null lets the server recognize it.
+   * The format to read, or null for recognition.
    *
    * @return the option, or null when omitted
    */
@@ -41,7 +34,7 @@ public final class ValidateOptions {
   }
 
   /**
-   * The declared output address; null uses the server default.
+   * The format to render, or null for the scheme default.
    *
    * @return the option, or null when omitted
    */
@@ -50,46 +43,46 @@ public final class ValidateOptions {
   }
 
   /**
-   * The declared surface; null leaves the server default.
+   * Judge only this scheme scope. Omit it to judge the complete marking.
    *
    * @return the option, or null when omitted
    */
-  public String surface() {
-    return surface;
+  public String scope() {
+    return scope;
   }
 
   /**
-   * Part markings the whole must cover.
+   * Whether the marking is a whole or a part.
    *
    * @return the option, or null when omitted
    */
-  public List<String> parts() {
-    return parts;
+  public ProcessingRole role() {
+    return role;
   }
 
   /**
-   * Return a defensive copy of context.
+   * The containing whole or the parts of this whole. An empty parts list requests document
+   * judgment.
    *
    * @return the option, or null when omitted
    */
-  public ProcessingContext context() {
-    return OptionSnapshots.context(context);
+  public MarkingDocument document() {
+    return document;
   }
 
   @Override
   public boolean equals(Object other) {
-    if (this == other) return true;
-    if (!(other instanceof ValidateOptions that)) return false;
-    return Objects.equals(inputFormat, that.inputFormat)
+    return other instanceof ValidateOptions that
+        && Objects.equals(inputFormat, that.inputFormat)
         && Objects.equals(outputFormat, that.outputFormat)
-        && Objects.equals(surface, that.surface)
-        && Objects.equals(context, that.context)
-        && Objects.equals(parts, that.parts);
+        && Objects.equals(scope, that.scope)
+        && Objects.equals(role, that.role)
+        && Objects.equals(document, that.document);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(inputFormat, outputFormat, surface, context, parts);
+    return Objects.hash(inputFormat, outputFormat, scope, role, document);
   }
 
   @Override
@@ -98,12 +91,12 @@ public final class ValidateOptions {
         + inputFormat
         + ", outputFormat="
         + outputFormat
-        + ", surface="
-        + surface
-        + ", context="
-        + context
-        + ", parts="
-        + parts
+        + ", scope="
+        + scope
+        + ", role="
+        + role
+        + ", document="
+        + document
         + "]";
   }
 
@@ -131,14 +124,14 @@ public final class ValidateOptions {
 
     private String inputFormat;
     private String outputFormat;
-    private String surface;
-    private ProcessingContext context;
-    private List<String> parts;
+    private String scope;
+    private ProcessingRole role;
+    private MarkingDocument document;
 
     /**
-     * The declared input view or form; null lets the server recognize it.
+     * The format to read, or null for recognition.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder inputFormat(String value) {
@@ -147,9 +140,9 @@ public final class ValidateOptions {
     }
 
     /**
-     * The declared output address; null uses the server default.
+     * The format to render, or null for the scheme default.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder outputFormat(String value) {
@@ -158,45 +151,46 @@ public final class ValidateOptions {
     }
 
     /**
-     * The declared surface; null leaves the server default.
+     * Judge only this scheme scope. Omit it to judge the complete marking.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder surface(String value) {
-      this.surface = value;
+    public Builder scope(String value) {
+      this.scope = value;
       return this;
     }
 
     /**
-     * The caller-supplied marking role and whole-marking context.
+     * Whether the marking is a whole or a part.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder context(ProcessingContext value) {
-      this.context = value;
+    public Builder role(ProcessingRole value) {
+      this.role = value;
       return this;
     }
 
     /**
-     * Part markings the whole must cover.
+     * The containing whole or the parts of this whole. An empty parts list requests document
+     * judgment.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder parts(List<String> value) {
-      this.parts = value;
+    public Builder document(MarkingDocument value) {
+      this.document = value;
       return this;
     }
 
     /**
-     * Snapshot these choices for an operation.
+     * Builds the options with the choices supplied so far.
      *
-     * @return immutable options
+     * @return an immutable snapshot of these options
      */
     public ValidateOptions build() {
-      return new ValidateOptions(inputFormat, outputFormat, surface, context, parts);
+      return new ValidateOptions(this);
     }
   }
 }

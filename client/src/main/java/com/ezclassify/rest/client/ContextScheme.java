@@ -22,15 +22,17 @@ import com.ezclassify.rest.contract.ContextSchemeViewResult;
 import com.ezclassify.rest.contract.DiffResult;
 import com.ezclassify.rest.contract.FormatView;
 import com.ezclassify.rest.contract.LabelPresetView;
+import com.ezclassify.rest.contract.MarkingDocument;
+import com.ezclassify.rest.contract.MarkingInput;
 import com.ezclassify.rest.contract.Notice;
 import com.ezclassify.rest.contract.ProcessResult;
-import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.ProcessingRole;
 import com.ezclassify.rest.contract.RenderPreservation;
-import com.ezclassify.rest.contract.RenderResponse;
-import com.ezclassify.rest.contract.ScanResponseBody;
+import com.ezclassify.rest.contract.RenderResult;
+import com.ezclassify.rest.contract.ScanOutcome;
 import com.ezclassify.rest.contract.SchemeScope;
+import com.ezclassify.rest.contract.SchemeStructuralView;
 import com.ezclassify.rest.contract.SchemeSummary;
-import com.ezclassify.rest.contract.SchemeViewResponse;
 import com.ezclassify.rest.contract.SuggestResult;
 import com.ezclassify.rest.contract.ValidateResult;
 import com.google.gson.JsonArray;
@@ -93,12 +95,12 @@ import java.util.Map;
  * writes its default format when none is named. A scheme with surfaces names them by {@code
  * surface/view} address, and when none is named writes each surface in its default for the
  * marking's role, or alone the one default that writes every other surface's scope beside its own.
- * A named output is written alone. The role is the request's context role when it gives one,
- * otherwise the role recognition decides and reports in {@code recognition.role}. A part and a
- * whole can therefore come back in different views.
+ * A named output is written alone. The role is the request's role when it gives one, otherwise the
+ * role recognition decides and reports in {@code recognition.role}. A part and a whole can
+ * therefore come back in different views.
  *
- * <p>A {@code surface} names which of the scheme's scopes the input is, for a fragment such as a
- * portion; {@code null} evaluates it as a whole marking.
+ * <p>Set {@code scope} to judge one scheme scope. Omit it to judge the complete marking for its
+ * role.
  */
 public final class ContextScheme {
 
@@ -120,55 +122,55 @@ public final class ContextScheme {
    * paths the server has proven. Code that only reads a marking calls {@link #validate(String)};
    * the trace of how the server got its answer is {@link #explain(String)}.
    *
-   * @param input the marking text, as typed
+   * @param marking the marking text, as typed
    * @return the settled facts, {@code valid} and {@code inputWasValid}, the errors, corrections and
    *     proven fix paths, and the marking written back in {@code rendered}
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeProcessResult process(String input) {
-    return process(input, ProcessOptions.defaults());
+  public ContextSchemeProcessResult process(String marking) {
+    return process(marking, ProcessOptions.defaults());
   }
 
   /**
    * Process a marking with every option the operation takes. Each option is sent under its wire
    * name only when set; {@code null} leaves it off the request.
    *
-   * <p>A composer sends what was typed in {@code input} and the facts already chosen in {@code
+   * <p>A composer sends what was typed in {@code marking} and the facts already chosen in {@code
    * assertions}, often on every keystroke, and the server settles the two together as one marking.
-   * Either may be empty: an empty {@code input} with assertions processes the chosen facts alone.
+   * Either may be empty: an empty {@code marking} with assertions processes the chosen facts alone.
    * Naming the outputs a host binds its fields to in {@code outputs}, and the categories whose
    * pickers it shows in {@code suggestFor}, gets the reading, every rendering and every picker's
    * options from one call. Nothing beyond what is named is written: {@code renders} is empty unless
    * outputs are named, and {@code suggestionsFor} is absent unless categories are.
    *
-   * @param input the marking text, as typed; empty when {@code assertions} carries the marking
+   * @param marking the marking text, as typed; empty when {@code assertions} carries the marking
    * @param options immutable operation choices
    * @return the settled facts, {@code valid} and {@code inputWasValid}, the errors, corrections and
    *     proven fix paths, the marking written back in {@code rendered}, a rendering for each output
    *     named, and the options for each category named
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeProcessResult process(String input, ProcessOptions options) {
+  public ContextSchemeProcessResult process(String marking, ProcessOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
+    String scope = options.scope();
     List<Assertion> assertions = options.assertions();
-    ProcessingContext context = options.context();
-    List<String> parts = options.parts();
+    ProcessingRole role = options.role();
+    MarkingDocument document = options.document();
     List<String> outputs = options.outputs();
     List<String> suggestFor = options.suggestFor();
     List<String> conditions = options.evaluateConditions();
 
-    Args.required(input, "input");
+    Args.required(marking, "marking");
     JsonObject body = new JsonObject();
-    Json.put(body, "input", input);
+    Json.put(body, "marking", marking);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
+    option(body, "scope", scope);
     if (assertions != null) Json.put(body, "assertions", ContextJson.assertionArray(assertions));
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
-    if (parts != null) Json.put(body, "parts", Json.stringArray(parts));
+    if (role != null) Json.put(body, "role", role.toWire());
+    if (document != null) Json.put(body, "document", WireJson.toTree(document));
     if (outputs != null) Json.put(body, "outputs", Json.stringArray(outputs));
     if (conditions != null) Json.put(body, "evaluateConditions", Json.stringArray(conditions));
     if (suggestFor != null) Json.put(body, "suggestFor", Json.stringArray(suggestFor));
@@ -187,40 +189,40 @@ public final class ContextScheme {
    * other operation. Fix paths and corrections to the text are an author's concern and come from
    * {@link #process(String)}.
    *
-   * @param input the marking text
+   * @param marking the marking text
    * @return the settled facts, the verdicts, errors and warnings, the changes settling made, the
    *     marking written back with its assessment, how recognition read it, the notices and the
    *     display color
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeValidateResult validate(String input) {
-    return validate(input, ValidateOptions.defaults());
+  public ContextSchemeValidateResult validate(String marking) {
+    return validate(marking, ValidateOptions.defaults());
   }
 
   /**
    * Judge a marking given as text, with every option the operation takes. Each option is sent under
    * its wire name only when set; {@code null} leaves it off the request.
    *
-   * @param input the marking text
+   * @param marking the marking text
    * @param options immutable operation choices
    * @return the settled facts, the verdicts, errors and warnings, the changes settling made, the
    *     marking written back with its assessment, how recognition read it, the notices and the
    *     display color
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeValidateResult validate(String input, ValidateOptions options) {
+  public ContextSchemeValidateResult validate(String marking, ValidateOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
-    ProcessingContext context = options.context();
-    List<String> parts = options.parts();
+    String scope = options.scope();
+    ProcessingRole role = options.role();
+    MarkingDocument document = options.document();
 
-    Args.required(input, "input");
+    Args.required(marking, "marking");
     JsonObject body = new JsonObject();
-    Json.put(body, "input", input);
+    Json.put(body, "marking", marking);
     option(body, "inputFormat", inputFormat);
-    return validate(body, outputFormat, surface, context, parts);
+    return validate(body, outputFormat, scope, role, document);
   }
 
   /**
@@ -256,28 +258,29 @@ public final class ContextScheme {
       List<Assertion> assertions, FactsValidateOptions options) {
     Args.required(options, "options");
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
-    ProcessingContext context = options.context();
-    List<String> parts = options.parts();
+    String scope = options.scope();
+    ProcessingRole role = options.role();
+    MarkingDocument document = options.document();
 
     Args.requiredList(assertions, "assertions");
-    // The route takes the marking in exactly one of `input` and `assertions` and refuses a body
-    // with both, so facts go out with no `input` beside them.
+    // The route takes the marking in exactly one of {@code marking} and `assertions` and refuses a
+    // body
+    // with both, so facts go out with no {@code marking} beside them.
     JsonObject body = new JsonObject();
     Json.put(body, "assertions", ContextJson.assertionArray(assertions));
-    return validate(body, outputFormat, surface, context, parts);
+    return validate(body, outputFormat, scope, role, document);
   }
 
   private ContextSchemeValidateResult validate(
       JsonObject body,
       String outputFormat,
-      String surface,
-      ProcessingContext context,
-      List<String> parts) {
+      String scope,
+      ProcessingRole role,
+      MarkingDocument document) {
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
-    if (parts != null) Json.put(body, "parts", Json.stringArray(parts));
+    option(body, "scope", scope);
+    if (role != null) Json.put(body, "role", role.toWire());
+    if (document != null) Json.put(body, "document", WireJson.toTree(document));
     return ContextJson.project(
         ctx.postResult(
             at("scheme/validate"), body, value -> WireJson.fromTree(value, ValidateResult.class)),
@@ -292,43 +295,43 @@ public final class ContextScheme {
    * repaired, inferred and found wrong, and what was written. Reach for it when someone wants to
    * know why a marking came out the way it did. No other operation returns the trace.
    *
-   * @param input the marking text, as typed
+   * @param marking the marking text, as typed
    * @return the trace: each step, the repairs and inferences, the validation issues, the final
    *     assertions, and the marking as written
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeExplainResult explain(String input) {
-    return explain(input, ExplainOptions.defaults());
+  public ContextSchemeExplainResult explain(String marking) {
+    return explain(marking, ExplainOptions.defaults());
   }
 
   /**
    * Explain how the server settles a marking, with every option the operation takes. Each option is
    * sent under its wire name only when set; {@code null} leaves it off the request.
    *
-   * @param input the marking text, as typed; empty when {@code assertions} carries the marking
+   * @param marking the marking text, as typed; empty when {@code assertions} carries the marking
    * @param options immutable operation choices
    * @return the trace: each step, the repairs and inferences, the validation issues, the final
    *     assertions, and the marking as written
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeExplainResult explain(String input, ExplainOptions options) {
+  public ContextSchemeExplainResult explain(String marking, ExplainOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
+    String scope = options.scope();
     List<Assertion> assertions = options.assertions();
-    ProcessingContext context = options.context();
-    List<String> parts = options.parts();
+    ProcessingRole role = options.role();
+    MarkingDocument document = options.document();
 
-    Args.required(input, "input");
+    Args.required(marking, "marking");
     JsonObject body = new JsonObject();
-    Json.put(body, "input", input);
+    Json.put(body, "marking", marking);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
+    option(body, "scope", scope);
     if (assertions != null) Json.put(body, "assertions", ContextJson.assertionArray(assertions));
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
-    if (parts != null) Json.put(body, "parts", Json.stringArray(parts));
+    if (role != null) Json.put(body, "role", role.toWire());
+    if (document != null) Json.put(body, "document", WireJson.toTree(document));
     return ContextJson.project(
         ctx.postResult(
             at("scheme/explain"),
@@ -340,39 +343,39 @@ public final class ContextScheme {
   /**
    * Picker options for a partial marking.
    *
-   * @param input the text typed so far; an empty string returns every selectable concept
+   * @param marking the text typed so far; an empty string requests the opening choices
    * @return the concepts a picker may offer, and any advisories raised while building them. How the
    *     marking reads and whether it stands are what {@link #validate(String)} and {@link
    *     #process(String)} answer
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeSuggestResult suggest(String input) {
-    return suggest(input, SuggestOptions.defaults());
+  public ContextSchemeSuggestResult suggest(String marking) {
+    return suggest(marking, SuggestOptions.defaults());
   }
 
   /**
    * Picker options with every option the operation takes. Each option is sent under its wire name
    * only when set; {@code null} leaves it off the request, and {@code false} is sent.
    *
-   * @param input the text typed so far; an empty string returns every selectable concept
+   * @param marking the text typed so far; an empty string requests the opening choices
    * @param options immutable operation choices
    * @return the concepts a picker may offer, and any advisories raised while building them
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeSuggestResult suggest(String input, SuggestOptions options) {
+  public ContextSchemeSuggestResult suggest(String marking, SuggestOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
+    String scope = options.scope();
     String filter = options.filter();
     Boolean includeGated = options.includeGated();
 
-    Args.required(input, "input");
+    Args.required(marking, "marking");
     JsonObject body = new JsonObject();
-    Json.put(body, "input", input);
+    Json.put(body, "marking", marking);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
+    option(body, "scope", scope);
     option(body, "filter", filter);
     if (includeGated != null) body.addProperty("includeGated", includeGated);
     return ContextJson.project(
@@ -406,7 +409,7 @@ public final class ContextScheme {
     JsonObject body = new JsonObject();
     Json.put(body, "assertions", ContextJson.assertionArray(assertions));
     option(body, "outputFormat", options.outputFormat());
-    option(body, "surface", options.surface());
+    option(body, "scope", options.scope());
     option(body, "filter", options.filter());
     if (options.includeGated() != null) body.addProperty("includeGated", options.includeGated());
     return ContextJson.project(
@@ -436,15 +439,15 @@ public final class ContextScheme {
 
   /**
    * Picker options for several categories, choosing the output previews are written in and the
-   * suggestion surface. Each option is sent under its wire name only when set. There is no input
+   * suggestion scope. Each option is sent under its wire name only when set. There is no input
    * format: the committed state is already facts, never text.
    *
    * @param assertions the caller's complete committed assertion set
    * @param categoryIds category ids to produce suggestions for
    * @param outputFormat the output suggestion previews are written in, or {@code null} for the
    *     default (see <a href="#formats">Formats and outputs</a>)
-   * @param surface the suggestion surface, named with one of the scheme's scope ids, restricting
-   *     suggestions to the concepts and categories that surface owns; {@code null} for the whole
+   * @param scope the suggestion scope, named with one of the scheme's scope ids, restricting
+   *     suggestions to the concepts and categories that scope owns; {@code null} for the whole
    *     marking
    * @return the options keyed by category id, one entry for each requested category
    * @throws IllegalArgumentException if a required argument is null
@@ -452,14 +455,14 @@ public final class ContextScheme {
    *     for every requested category
    */
   public ContextSchemeSuggestForCategoriesResult suggestForCategories(
-      List<Assertion> assertions, List<String> categoryIds, String outputFormat, String surface) {
+      List<Assertion> assertions, List<String> categoryIds, String outputFormat, String scope) {
     Args.requiredList(assertions, "assertions");
     Args.requiredList(categoryIds, "categoryIds");
     JsonObject body = new JsonObject();
     Json.put(body, "assertions", ContextJson.assertionArray(assertions));
     Json.put(body, "categoryIds", Json.stringArray(categoryIds));
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
+    option(body, "scope", scope);
     // The answer is the map itself, so naming no category legitimately comes back as an empty
     // object; the check below, not the envelope, decides whether the answer is whole.
     return ContextJson.project(
@@ -473,8 +476,8 @@ public final class ContextScheme {
 
   /**
    * Check the suggest-for-categories answer and key it by category id, in the order the server sent
-   * it. A caller looks a category up by an id it already holds, so a partial answer would surface
-   * as a {@code null} far from the call that caused it. This runs inside the cached call, so a
+   * it. A caller looks a category up by an id it already holds, so a partial answer would reveal as
+   * a {@code null} far from the call that caused it. This runs inside the cached call, so a
    * malformed answer is never kept for the next caller.
    */
   private static Map<String, SuggestResult> suggestionsByCategory(
@@ -518,37 +521,39 @@ public final class ContextScheme {
   /**
    * Aggregate multiple markings into a single rolled-up marking.
    *
-   * @param inputs the part markings to combine
+   * @param markings the markings to combine, all wholes unless the role is part
    * @return the rolled-up whole marking, with the aggregated assertions and rendering
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeAggregateResult aggregate(List<String> inputs) {
-    return aggregate(inputs, AggregateOptions.defaults());
+  public ContextSchemeAggregateResult aggregate(List<String> markings) {
+    return aggregate(markings, AggregateOptions.defaults());
   }
 
   /**
    * Aggregate multiple markings with every option the operation takes. Each option is sent under
    * its wire name only when set.
    *
-   * @param inputs the part markings to combine
+   * @param markings the markings to combine, all wholes unless the role is part
    * @param options immutable operation choices
    * @return the rolled-up whole marking, with the aggregated assertions and rendering
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeAggregateResult aggregate(List<String> inputs, AggregateOptions options) {
+  public ContextSchemeAggregateResult aggregate(List<String> markings, AggregateOptions options) {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
-    ProcessingContext context = options.context();
+    String scope = options.scope();
+    ProcessingRole role = options.role();
+    MarkingInput whole = options.whole();
 
-    Args.requiredList(inputs, "inputs");
+    Args.requiredList(markings, "markings");
     JsonObject body = new JsonObject();
-    Json.put(body, "inputs", Json.stringArray(inputs));
+    Json.put(body, "markings", Json.stringArray(markings));
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
+    option(body, "scope", scope);
+    if (role != null) Json.put(body, "role", role.toWire());
+    if (whole != null) Json.put(body, "document", WireJson.toTree(Map.of("whole", whole)));
     return ContextJson.project(
         ctx.postResult(
             at("scheme/aggregate"),
@@ -562,7 +567,7 @@ public final class ContextScheme {
    *
    * <p>The counterpart to {@link #aggregate(List)} for callers that already hold parsed assertions.
    * Each inner list is one marking's assertions; the request carries them in the {@code
-   * assertionSets} body field (mutually exclusive with {@code inputs}), skipping the server's
+   * assertionSets} body field (mutually exclusive with {@code markings}), skipping the server's
    * string-parse stage while the rest of the aggregate pipeline runs identically. Transports
    * marking state losslessly: scope-only assertions and capture values survive the round trip.
    *
@@ -587,15 +592,17 @@ public final class ContextScheme {
       List<List<Assertion>> assertionSets, FactsAggregateOptions options) {
     Args.required(options, "options");
     String outputFormat = options.outputFormat();
-    String surface = options.surface();
-    ProcessingContext context = options.context();
+    String scope = options.scope();
+    ProcessingRole role = options.role();
+    MarkingInput whole = options.whole();
 
     Args.requiredList(assertionSets, "assertionSets");
     JsonObject body = new JsonObject();
     Json.put(body, "assertionSets", ContextJson.assertionSetArray(assertionSets));
     option(body, "outputFormat", outputFormat);
-    option(body, "surface", surface);
-    if (context != null) Json.put(body, "context", WireJson.toTree(context));
+    option(body, "scope", scope);
+    if (role != null) Json.put(body, "role", role.toWire());
+    if (whole != null) Json.put(body, "document", WireJson.toTree(Map.of("whole", whole)));
     return ContextJson.project(
         ctx.postResult(
             at("scheme/aggregate"),
@@ -634,23 +641,15 @@ public final class ContextScheme {
     Args.required(options, "options");
     String inputFormat = options.inputFormat();
     String outputFormat = options.outputFormat();
-    String documentWhole = options.documentWhole();
-    List<String> documentParts = options.documentParts();
-
     Args.required(text, "text");
     JsonObject body = new JsonObject();
     Json.put(body, "text", text);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
-    if (documentWhole != null || documentParts != null) {
-      JsonObject document = new JsonObject();
-      option(document, "whole", documentWhole);
-      if (documentParts != null) Json.put(document, "parts", Json.stringArray(documentParts));
-      Json.put(body, "document", document);
-    }
+    if (options.document() != null) Json.put(body, "document", WireJson.toTree(options.document()));
     return ContextJson.project(
         ctx.postResult(
-            at("scheme/scan"), body, value -> WireJson.fromTree(value, ScanResponseBody.class)),
+            at("scheme/scan"), body, value -> WireJson.fromTree(value, ScanOutcome.class)),
         ContextSchemeScanResult::new);
   }
 
@@ -685,43 +684,43 @@ public final class ContextScheme {
     if (preservation != null) Json.put(body, "preservation", preservation.toWire());
     return ContextJson.project(
         ctx.postResult(
-            at("scheme/render"), body, value -> WireJson.fromTree(value, RenderResponse.class)),
+            at("scheme/render"), body, value -> WireJson.fromTree(value, RenderResult.class)),
         ContextSchemeRenderResult::new);
   }
 
   /**
-   * Report whether a set of child markings is covered by a parent marking.
+   * Report whether a set of part markings is covered by a whole marking.
    *
-   * @param children the part (child) markings to test for coverage
-   * @param parent the whole (parent) marking they should be covered by
-   * @return the coverage report describing whether and how the parent covers the children
+   * @param whole the marking of the whole
+   * @param parts the markings it must cover
+   * @return the coverage report describing whether and how the whole covers the parts
    * @throws IllegalArgumentException if a required argument is null
    */
-  public ContextSchemeCoverageResult checkCoverage(List<String> children, String parent) {
-    return checkCoverage(children, parent, null, null);
+  public ContextSchemeCoverageResult checkCoverage(String whole, List<String> parts) {
+    return checkCoverage(whole, parts, null, null);
   }
 
   /**
-   * Report whether child markings are covered by a parent marking, choosing what the markings are
+   * Report whether part markings are covered by a whole marking, choosing what the markings are
    * read as and the output markings in the report are written in. Each option is sent under its
    * wire name only when set.
    *
-   * @param children the part (child) markings to test for coverage
-   * @param parent the whole (parent) marking they should be covered by
-   * @param inputFormat what the parent and child markings are read as, or {@code null} to let
+   * @param whole the marking of the whole
+   * @param parts the markings it must cover
+   * @param inputFormat what the whole and part markings are read as, or {@code null} to let
    *     recognition work it out (see <a href="#formats">Formats and outputs</a>)
    * @param outputFormat the output markings in the report are written in, or {@code null} for the
    *     default (see <a href="#formats">Formats and outputs</a>)
-   * @return the coverage report describing whether and how the parent covers the children
+   * @return the coverage report describing whether and how the whole covers the parts
    * @throws IllegalArgumentException if a required argument is null
    */
   public ContextSchemeCoverageResult checkCoverage(
-      List<String> children, String parent, String inputFormat, String outputFormat) {
-    Args.requiredList(children, "children");
-    Args.required(parent, "parent");
+      String whole, List<String> parts, String inputFormat, String outputFormat) {
+    Args.requiredList(parts, "parts");
+    Args.required(whole, "whole");
     JsonObject body = new JsonObject();
-    Json.put(body, "children", Json.stringArray(children));
-    Json.put(body, "parent", parent);
+    Json.put(body, "parts", Json.stringArray(parts));
+    Json.put(body, "whole", whole);
     option(body, "inputFormat", inputFormat);
     option(body, "outputFormat", outputFormat);
     return ContextJson.project(
@@ -815,8 +814,8 @@ public final class ContextScheme {
   private static DiffResult diffResult(JsonObject o) {
     return new DiffResult(
         ContextJson.assertions(Json.optArray(o, "added")),
-        ContextJson.assertions(Json.optArray(o, "common")),
-        ContextJson.assertions(Json.optArray(o, "removed")));
+        ContextJson.assertions(Json.optArray(o, "removed")),
+        ContextJson.assertions(Json.optArray(o, "common")));
   }
 
   /**
@@ -867,7 +866,7 @@ public final class ContextScheme {
   public ContextSchemeViewResult view() {
     return ContextJson.project(
         ctx.getResult(
-            at("scheme/view"), value -> WireJson.fromTree(value, SchemeViewResponse.class)),
+            at("scheme/view"), value -> WireJson.fromTree(value, SchemeStructuralView.class)),
         ContextSchemeViewResult::new);
   }
 

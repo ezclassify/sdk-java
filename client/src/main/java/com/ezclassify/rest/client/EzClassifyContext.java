@@ -1,12 +1,11 @@
 package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.AccessRuleDescription;
+import com.ezclassify.rest.contract.ContextComponentDescriptor;
 import com.ezclassify.rest.contract.ContextCrosswalkDescriptor;
+import com.ezclassify.rest.contract.ContextDescription;
 import com.ezclassify.rest.contract.ContextOperationResult;
 import com.ezclassify.rest.contract.ContextResolution;
-import com.ezclassify.rest.contract.CtxComponentDescriptor;
-import com.ezclassify.rest.contract.CtxDescribeResponseBody;
-import com.ezclassify.rest.contract.DocumentResponseProjection;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -144,7 +143,7 @@ public final class EzClassifyContext {
   private long heldArrivals;
 
   /** The held Context description, or null until it is read or after the composition moves. */
-  private CtxDescribeResponseBody description;
+  private ContextDescription description;
 
   /**
    * The held scheme resource answers, by request path (route plus scheme selector), as the raw body
@@ -414,11 +413,11 @@ public final class EzClassifyContext {
    * @throws EzClassifyClientException if the server refuses the request, cannot be reached, or
    *     answers a description missing a required member
    */
-  public CtxDescribeResponseBody describeContext() {
+  public ContextDescription describeContext() {
     return options.notifying(this::describeContextNow);
   }
 
-  private CtxDescribeResponseBody describeContextNow() {
+  private ContextDescription describeContextNow() {
     SharedRead shared;
     synchronized (stateLock) {
       heldArrivals++;
@@ -431,7 +430,7 @@ public final class EzClassifyContext {
                 shared,
                 () -> {
                   Reply reply = exchange("GET", "", null, null, null);
-                  CtxDescribeResponseBody fetched = parseDescription(reply.body());
+                  ContextDescription fetched = parseDescription(reply.body());
                   synchronized (stateLock) {
                     if (installable(reply)) description = fetched;
                   }
@@ -470,14 +469,14 @@ public final class EzClassifyContext {
     }
   }
 
-  private static CtxDescribeResponseBody parseDescription(String raw) {
-    CtxDescribeResponseBody wire;
+  private static ContextDescription parseDescription(String raw) {
+    ContextDescription wire;
     try {
-      wire = WireJson.fromTree(Json.parseObject(raw), CtxDescribeResponseBody.class);
+      wire = WireJson.fromTree(Json.parseObject(raw), ContextDescription.class);
     } catch (JsonParseException e) {
       throw malformed(e);
     }
-    return new CtxDescribeResponseBody(
+    return new ContextDescription(
         wire.id(),
         wire.version(),
         wire.description(),
@@ -488,12 +487,13 @@ public final class EzClassifyContext {
         componentList(wire.crosswalks()));
   }
 
-  private static List<CtxComponentDescriptor> componentList(List<CtxComponentDescriptor> wire) {
+  private static List<ContextComponentDescriptor> componentList(
+      List<ContextComponentDescriptor> wire) {
     return wire == null ? List.of() : wire.stream().map(EzClassifyContext::withLayers).toList();
   }
 
-  private static CtxComponentDescriptor withLayers(CtxComponentDescriptor component) {
-    return new CtxComponentDescriptor(
+  private static ContextComponentDescriptor withLayers(ContextComponentDescriptor component) {
+    return new ContextComponentDescriptor(
         component.id(),
         component.version(),
         component.resolvedVersion(),
@@ -566,13 +566,8 @@ public final class EzClassifyContext {
     try {
       ContextResolution resolution =
           WireJson.fromTree(requiredObject(envelope, "resolution"), ContextResolution.class);
-      DocumentResponseProjection projection =
-          envelope.has("responseProjection") && !envelope.get("responseProjection").isJsonNull()
-              ? WireJson.fromTree(
-                  envelope.get("responseProjection"), DocumentResponseProjection.class)
-              : null;
       return new ContextOperationResult<>(
-          resolution, resultParser.apply(requiredResult(envelope, empty)), projection);
+          resolution, resultParser.apply(requiredResult(envelope, empty)));
     } catch (JsonParseException e) {
       throw malformed(e);
     }

@@ -1,7 +1,8 @@
 package com.ezclassify.rest.client;
 
 import com.ezclassify.rest.contract.Assertion;
-import com.ezclassify.rest.contract.ProcessingContext;
+import com.ezclassify.rest.contract.MarkingDocument;
+import com.ezclassify.rest.contract.ProcessingRole;
 import java.util.List;
 import java.util.Objects;
 
@@ -13,42 +14,29 @@ import java.util.Objects;
 public final class ProcessOptions {
   private final String inputFormat;
   private final String outputFormat;
-  private final String surface;
+  private final String scope;
   private final List<Assertion> assertions;
-  private final ProcessingContext context;
-  private final List<String> parts;
+  private final ProcessingRole role;
+  private final MarkingDocument document;
   private final List<String> outputs;
   private final List<String> suggestFor;
   private final List<String> evaluateConditions;
 
-  private ProcessOptions(
-      String inputFormat,
-      String outputFormat,
-      String surface,
-      List<Assertion> assertions,
-      ProcessingContext context,
-      List<String> parts,
-      List<String> outputs,
-      List<String> suggestFor,
-      List<String> evaluateConditions) {
-    assertions = OptionSnapshots.assertions(assertions);
-    context = OptionSnapshots.context(context);
-    parts = parts == null ? null : List.copyOf(parts);
-    outputs = outputs == null ? null : List.copyOf(outputs);
-    suggestFor = suggestFor == null ? null : List.copyOf(suggestFor);
-    this.inputFormat = inputFormat;
-    this.outputFormat = outputFormat;
-    this.surface = surface;
-    this.assertions = assertions;
-    this.context = context;
-    this.parts = parts;
-    this.outputs = outputs;
-    this.suggestFor = suggestFor;
-    this.evaluateConditions = evaluateConditions == null ? null : List.copyOf(evaluateConditions);
+  private ProcessOptions(Builder builder) {
+    this.inputFormat = builder.inputFormat;
+    this.outputFormat = builder.outputFormat;
+    this.scope = builder.scope;
+    this.assertions = builder.assertions == null ? null : List.copyOf(builder.assertions);
+    this.role = builder.role;
+    this.document = OptionSnapshots.document(builder.document);
+    this.outputs = builder.outputs == null ? null : List.copyOf(builder.outputs);
+    this.suggestFor = builder.suggestFor == null ? null : List.copyOf(builder.suggestFor);
+    this.evaluateConditions =
+        builder.evaluateConditions == null ? null : List.copyOf(builder.evaluateConditions);
   }
 
   /**
-   * The declared input view or form; null lets the server recognize it.
+   * The format to read, or null for recognition.
    *
    * @return the option, or null when omitted
    */
@@ -57,7 +45,7 @@ public final class ProcessOptions {
   }
 
   /**
-   * The declared output address; null uses the server default.
+   * The format to render, or null for the scheme default.
    *
    * @return the option, or null when omitted
    */
@@ -66,25 +54,44 @@ public final class ProcessOptions {
   }
 
   /**
-   * The declared surface; null leaves the server default.
+   * Judge only this scheme scope. Omit it to judge the complete marking.
    *
    * @return the option, or null when omitted
    */
-  public String surface() {
-    return surface;
+  public String scope() {
+    return scope;
   }
 
   /**
-   * Part markings the whole must cover.
+   * Additional facts supplied with the marking.
    *
    * @return the option, or null when omitted
    */
-  public List<String> parts() {
-    return parts;
+  public List<Assertion> assertions() {
+    return assertions;
   }
 
   /**
-   * Output addresses to write in the renders map.
+   * Whether the marking is a whole or a part.
+   *
+   * @return the option, or null when omitted
+   */
+  public ProcessingRole role() {
+    return role;
+  }
+
+  /**
+   * The containing whole or the parts of this whole. An empty parts list requests document
+   * judgment.
+   *
+   * @return the option, or null when omitted
+   */
+  public MarkingDocument document() {
+    return document;
+  }
+
+  /**
+   * Output formats to render.
    *
    * @return the option, or null when omitted
    */
@@ -93,7 +100,7 @@ public final class ProcessOptions {
   }
 
   /**
-   * Category ids whose picker alternatives are requested.
+   * Categories to include in the suggestions.
    *
    * @return the option, or null when omitted
    */
@@ -102,42 +109,23 @@ public final class ProcessOptions {
   }
 
   /**
-   * The conditions requested for this marking.
+   * Named conditions to evaluate in request order.
    *
-   * @return named conditions to evaluate in request order
+   * @return the option, or null when omitted
    */
   public List<String> evaluateConditions() {
     return evaluateConditions;
   }
 
-  /**
-   * Return a defensive copy of assertions.
-   *
-   * @return the option, or null when omitted
-   */
-  public List<Assertion> assertions() {
-    return OptionSnapshots.assertions(assertions);
-  }
-
-  /**
-   * Return a defensive copy of context.
-   *
-   * @return the option, or null when omitted
-   */
-  public ProcessingContext context() {
-    return OptionSnapshots.context(context);
-  }
-
   @Override
   public boolean equals(Object other) {
-    if (this == other) return true;
-    if (!(other instanceof ProcessOptions that)) return false;
-    return Objects.equals(inputFormat, that.inputFormat)
+    return other instanceof ProcessOptions that
+        && Objects.equals(inputFormat, that.inputFormat)
         && Objects.equals(outputFormat, that.outputFormat)
-        && Objects.equals(surface, that.surface)
+        && Objects.equals(scope, that.scope)
         && Objects.equals(assertions, that.assertions)
-        && Objects.equals(context, that.context)
-        && Objects.equals(parts, that.parts)
+        && Objects.equals(role, that.role)
+        && Objects.equals(document, that.document)
         && Objects.equals(outputs, that.outputs)
         && Objects.equals(suggestFor, that.suggestFor)
         && Objects.equals(evaluateConditions, that.evaluateConditions);
@@ -148,10 +136,10 @@ public final class ProcessOptions {
     return Objects.hash(
         inputFormat,
         outputFormat,
-        surface,
+        scope,
         assertions,
-        context,
-        parts,
+        role,
+        document,
         outputs,
         suggestFor,
         evaluateConditions);
@@ -163,14 +151,14 @@ public final class ProcessOptions {
         + inputFormat
         + ", outputFormat="
         + outputFormat
-        + ", surface="
-        + surface
+        + ", scope="
+        + scope
         + ", assertions="
         + assertions
-        + ", context="
-        + context
-        + ", parts="
-        + parts
+        + ", role="
+        + role
+        + ", document="
+        + document
         + ", outputs="
         + outputs
         + ", suggestFor="
@@ -204,18 +192,18 @@ public final class ProcessOptions {
 
     private String inputFormat;
     private String outputFormat;
-    private String surface;
+    private String scope;
     private List<Assertion> assertions;
-    private ProcessingContext context;
-    private List<String> parts;
+    private ProcessingRole role;
+    private MarkingDocument document;
     private List<String> outputs;
     private List<String> suggestFor;
     private List<String> evaluateConditions;
 
     /**
-     * The declared input view or form; null lets the server recognize it.
+     * The format to read, or null for recognition.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder inputFormat(String value) {
@@ -224,9 +212,9 @@ public final class ProcessOptions {
     }
 
     /**
-     * The declared output address; null uses the server default.
+     * The format to render, or null for the scheme default.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder outputFormat(String value) {
@@ -235,20 +223,20 @@ public final class ProcessOptions {
     }
 
     /**
-     * The declared surface; null leaves the server default.
+     * Judge only this scheme scope. Omit it to judge the complete marking.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder surface(String value) {
-      this.surface = value;
+    public Builder scope(String value) {
+      this.scope = value;
       return this;
     }
 
     /**
-     * Chosen facts to settle together with the text.
+     * Additional facts supplied with the marking.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder assertions(List<Assertion> value) {
@@ -257,31 +245,32 @@ public final class ProcessOptions {
     }
 
     /**
-     * The caller-supplied marking role and whole-marking context.
+     * Whether the marking is a whole or a part.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder context(ProcessingContext value) {
-      this.context = value;
+    public Builder role(ProcessingRole value) {
+      this.role = value;
       return this;
     }
 
     /**
-     * Part markings the whole must cover.
+     * The containing whole or the parts of this whole. An empty parts list requests document
+     * judgment.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
-    public Builder parts(List<String> value) {
-      this.parts = value;
+    public Builder document(MarkingDocument value) {
+      this.document = value;
       return this;
     }
 
     /**
-     * Output addresses to write in the renders map.
+     * Output formats to render.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder outputs(List<String> value) {
@@ -290,9 +279,9 @@ public final class ProcessOptions {
     }
 
     /**
-     * Category ids whose picker alternatives are requested.
+     * Categories to include in the suggestions.
      *
-     * @param value the option value, or null to omit it
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder suggestFor(List<String> value) {
@@ -301,9 +290,9 @@ public final class ProcessOptions {
     }
 
     /**
-     * Choose named conditions to evaluate on the settled marking.
+     * Named conditions to evaluate in request order.
      *
-     * @param value names in result order
+     * @param value the option, or null to omit it
      * @return this builder
      */
     public Builder evaluateConditions(List<String> value) {
@@ -312,21 +301,12 @@ public final class ProcessOptions {
     }
 
     /**
-     * Snapshot these choices for an operation.
+     * Builds the options with the choices supplied so far.
      *
-     * @return immutable options
+     * @return an immutable snapshot of these options
      */
     public ProcessOptions build() {
-      return new ProcessOptions(
-          inputFormat,
-          outputFormat,
-          surface,
-          assertions,
-          context,
-          parts,
-          outputs,
-          suggestFor,
-          evaluateConditions);
+      return new ProcessOptions(this);
     }
   }
 }

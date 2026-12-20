@@ -11,6 +11,7 @@ import com.ezclassify.rest.contract.GuideCompiledResult;
 import com.ezclassify.rest.contract.GuideDecisionRecord;
 import com.ezclassify.rest.contract.GuideFindingDecision;
 import com.ezclassify.rest.contract.GuideFindingDetermination;
+import com.ezclassify.rest.contract.Health;
 import com.ezclassify.rest.contract.ProcessResult;
 import com.ezclassify.rest.contract.RecognitionStatus;
 import com.ezclassify.rest.contract.RenderPreservation;
@@ -43,7 +44,7 @@ class LiveServerSmokeTest {
     EzClassifyClient client = liveClient();
     // 1. /v1/health through the SDK's own ping(): proves the GET path and
     //    the engine-version contract.
-    PingResult ping = client.ping();
+    Health ping = client.ping();
     assertNotNull(ping.engineVersion(), "ping returned null engineVersion");
     assertTrue(
         ping.engineVersion().startsWith("1."),
@@ -139,7 +140,7 @@ class LiveServerSmokeTest {
                         actor));
     assertEquals(400, refusal.statusCode());
     assertEquals("INVALID_INPUT", refusal.code());
-    assertEquals("unknown-finding", refusal.detail());
+    assertEquals("unknown-finding", refusal.detail().reason());
   }
 
   private static String smokeContextId() {
