@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 /**
- * Generates Java record classes from the frozen canonical JSON Schema and
- * OpenAPI bundle under vendor/spec. Build tooling comes from tools/package.json.
+ * Generates Java records and sealed unions from the vendored OpenAPI document.
  *
  * Usage:
- *   node scripts/gen.mjs <schemas-dir> <output-dir> <java-package> <openapi.yaml>
+ *   node scripts/gen.mjs <output-dir> <java-package> <openapi.yaml>
  *   node scripts/gen.mjs --response-shapes <openapi.yaml> <output-dir> <java-package>
  *
- * Each schema file whose name matches a target type produces one .java file.
  * Each record also declares a JSON_FIELD_* constant per field, holding the
  * field's wire name, for code that reads or writes the JSON form directly.
  *
@@ -25,7 +23,7 @@ import { createRequire } from 'module';
 
 // Code generation dependencies belong to the repository's existing tools
 // package, not to the published types artifact. Resolve YAML from that pinned
-// toolchain even though this script lives under types/.
+// toolchain even though this script lives under client/.
 const toolsRequire = createRequire(new URL('../../tools/package.json', import.meta.url));
 const { parseDocument } = toolsRequire('yaml');
 
@@ -92,6 +90,15 @@ function responseShapesSource(contract, javaPackage) {
     const shape = responseShape(schemas, schemas[name]);
     return shape === null ? [] : [[name, shape]];
   });
+  const contractPackage = javaPackage.replace(/\.client$/, '.contract');
+  const unions = Object.entries(schemas).filter(([, schema]) => schema.discriminator).map(
+    ([name, { discriminator: { propertyName, mapping } }]) => {
+      const tags = Object.entries(mapping).map(([tag, ref]) =>
+        `${JSON.stringify(tag)}, ${contractPackage}.${componentName(schemas, ref)}.class`,
+      );
+      return `      ${contractPackage}.${name}.class, new Union("${propertyName}", Map.of(${tags.join(', ')}))`;
+    },
+  );
   const entries = (pairs) =>
     pairs.map(([key, shape]) => `    table.put(${JSON.stringify(key)}, ${shapeSource(shape)});`).join('\n');
   return `package ${javaPackage};
@@ -108,10 +115,15 @@ import java.util.Map;
 
 /**
  * The shape of every success response the contract declares, generated from its {@code required}
- * lists by {@code types/scripts/gen.mjs}. {@link ResponseCheck} reads it. Do not edit.
+ * lists by {@code client/scripts/gen.mjs}. {@link ResponseCheck} reads it. Do not edit.
  */
 final class ResponseShapes {
   private ResponseShapes() {}
+
+  record Union(String tag, Map<String, Class<?>> variants) {}
+
+  static final Map<Class<?>, Union> UNIONS = Map.of(
+${unions.join(',\n')});
 
   /** Success body shape by operation, keyed {@code "METHOD /path/template"}. */
   static final Map<String, ResponseShape> OPERATIONS = operations();
@@ -136,6 +148,7 @@ ${entries(components)}
 
 /** The component a `#/components/schemas/Name` reference names; a dangling reference stops generation. */
 function componentName(schemas, ref) {
+  if (typeof ref !== 'string') throw new Error('[gen] expected a named component reference');
   const name = ref.split('/').at(-1);
   if (!schemas[name]) throw new Error(`[gen] OpenAPI reference to missing component: ${name}`);
   return name;
@@ -262,10 +275,10 @@ function shapeSource(shape) {
   return `object(${text(required.join(' '))}, ${text(nullable.join(' '))}${memberArgs})`;
 }
 
-const [schemasDir, outputDir, javaPackage, openapiPath] = process.argv.slice(2);
+const [outputDir, javaPackage, openapiPath] = process.argv.slice(2);
 
-if (!schemasDir || !outputDir || !javaPackage || !openapiPath) {
-  console.error('Usage: node scripts/gen.mjs <schemas-dir> <output-dir> <java-package> <openapi.yaml>');
+if (!outputDir || !javaPackage || !openapiPath) {
+  console.error('Usage: node scripts/gen.mjs <output-dir> <java-package> <openapi.yaml>');
   process.exit(1);
 }
 
@@ -275,30 +288,11 @@ if (!schemasDir || !outputDir || !javaPackage || !openapiPath) {
 fs.rmSync(outputDir, { recursive: true, force: true });
 fs.mkdirSync(outputDir, { recursive: true });
 
-// Parse the vendored OpenAPI contract before emitting sources. JSON Schema remains
-// the immediate source for the records below, while the OpenAPI component
-// inventory guards the complete 1.0 graph.
-// Keeping this in the generator makes a missing named codegen root fail at
-// generate-sources rather than silently leaving a handwritten DTO behind.
 const openapi = parseDocument(fs.readFileSync(openapiPath, 'utf8')).toJS({ maxAliasCount: 0 });
 if (openapi?.components?.schemas == null) {
   throw new Error('[gen] OpenAPI components.schemas is required');
 }
 const openapiSchemas = Object.keys(openapi.components.schemas).sort();
-const namedContextEnvelopes = openapiSchemas.filter((name) => /^Context[A-Z].*Result$/.test(name));
-if (namedContextEnvelopes.length === 0) {
-  throw new Error('[gen] expected named Context operation envelope roots in OpenAPI');
-}
-
-/** Convert kebab-case schema filename to PascalCase class name. */
-function toPascalCase(kebab) {
-  return kebab
-    .replace('.schema.json', '')
-    .split('-')
-    .map(s => s.charAt(0).toUpperCase() + s.slice(1))
-    .join('');
-}
-
 /** Convert camelCase field name to SCREAMING_SNAKE_CASE for the constant. */
 function toConstantName(fieldName) {
   return 'JSON_FIELD_' + fieldName
@@ -473,86 +467,6 @@ function describeShape({ wireName, javaType }) {
   return `The ${code} value.`;
 }
 
-const localDefinitionsByName = new Map();
-
-/** Resolve a $ref string to a Java type name. */
-function resolveRef(ref, seen = new Set()) {
-  const name = decodeURIComponent(ref.replace('#/definitions/', ''));
-  // AccessRule is a file-local canonical union in category-access-result. The
-  // generator promotes it to a typed contract enum below instead of widening it
-  // to String.
-  if (name === 'AccessRule') return 'AccessRule';
-  if (seen.has(name)) return 'Object';
-  const record = /^Record<string,([^>]+)>$/.exec(name);
-  if (record) {
-    const valueType = record[1] === 'string'
-      ? 'String'
-      : record[1] === 'unknown'
-        ? 'Object'
-        : resolveRef(`#/definitions/${encodeURIComponent(record[1])}`, seen);
-    return `java.util.Map<String, ${boxed(valueType)}>`;
-  }
-  const definition = localDefinitionsByName.get(name);
-  if (definition && !seen.has(name)) {
-    const nextSeen = new Set(seen).add(name);
-    if (definition.$ref) return resolveRef(definition.$ref, nextSeen);
-    if (definition.type === 'object' && !definition.properties && definition.additionalProperties) {
-      return `java.util.Map<String, ${boxed(mapType(definition.additionalProperties, true, nextSeen))}>`;
-    }
-  }
-  // Every other definition names a type another owner declares: the reviewed
-  // OpenAPI graph below (Fix, ExplanationTrace, TraceEntry, GuideBreakdownEntry
-  // and the trace sub-records among them) or a reviewed handwritten seam. A
-  // record that refers to one uses that owner's type by name.
-  return name;
-}
-
-/**
- * Map a JSON Schema property descriptor to a Java type string.
- *
- * @param {object} propSchema   JSON Schema for this property
- * @param {boolean} required    Whether this field is required in the parent schema
- */
-function mapType(propSchema, required, seen = new Set()) {
-  if (!propSchema) return 'Object';
-
-  if (propSchema.$ref) {
-    return resolveRef(propSchema.$ref, seen);
-  }
-
-  if (Array.isArray(propSchema.type) && propSchema.type.length === 2 && propSchema.type.includes('null')) {
-    return mapType({ ...propSchema, type: propSchema.type.find((type) => type !== 'null') }, false, seen);
-  }
-  switch (propSchema.type) {
-    case 'string':
-      return 'String';
-    case 'boolean':
-      // Use primitive for required fields, wrapper for optional
-      return required ? 'boolean' : 'Boolean';
-    case 'number':
-      return required ? 'double' : 'Double';
-    case 'integer':
-      return required ? 'int' : 'Integer';
-    case 'array': {
-      // Public library surface uses List<T>, never raw arrays: immutable-friendly
-      // (List.copyOf) and composes with the collections API. Element type follows
-      // the same mapping, boxed where it would otherwise be a primitive.
-      const itemType = propSchema.items ? boxed(mapType(propSchema.items, true, seen)) : 'Object';
-      return `java.util.List<${itemType}>`;
-    }
-    case 'object':
-      if (propSchema.additionalProperties) {
-        return `java.util.Map<String, ${boxed(mapType(propSchema.additionalProperties, true, seen))}>`;
-      }
-      return 'Object';
-    default:
-      // enum fields are strings at runtime
-      if (propSchema.enum) return 'String';
-      return 'Object';
-  }
-}
-
-/** Box a Java primitive type name so it can be used as a generic type argument. */
 function boxed(type) {
   switch (type) {
     case 'boolean': return 'Boolean';
@@ -562,193 +476,7 @@ function boxed(type) {
   }
 }
 
-/**
- * Carry every named field of an object union's variants in one record.
- *
- * Result schemas are open, so a variant may tolerate members it does not name;
- * the carrier keeps the ones the contract names, and the JSON reader ignores the
- * rest the same way it does for any other response record. Two string enums
- * declared for one field merge into one. A variant that is not an object with
- * named properties has no fields to carry, and any other field two variants
- * declare differently has no single Java type, so both stop generation.
- */
-function objectUnionCarrier(schema) {
-  const variants = schema.oneOf || schema.anyOf;
-  if (!Array.isArray(variants) || !variants.length) return schema;
-  if (variants.some((variant) => variant.type !== 'object' || !variant.properties)) {
-    throw new Error('[gen] record union requires object variants with named properties');
-  }
-  const properties = {};
-  for (const variant of variants) {
-    for (const [name, property] of Object.entries(variant.properties)) {
-      const prior = properties[name];
-      if (!prior || JSON.stringify(prior) === JSON.stringify(property)) properties[name] = property;
-      else if (prior.type === 'string' && property.type === 'string' && prior.enum && property.enum) {
-        properties[name] = { ...prior, enum: [...new Set([...prior.enum, ...property.enum])] };
-      } else throw new Error(`[gen] incompatible object-union property: ${name}`);
-    }
-  }
-  return {
-    ...schema,
-    properties,
-    required: (variants[0].required || []).filter((name) =>
-      variants.every((variant) => (variant.required || []).includes(name))),
-  };
-}
-
-/** Resolve a file-local `#/definitions/Name` reference to its schema. */
-function lookupLocalDefinition(ref) {
-  return localDefinitionsByName.get(decodeURIComponent(ref.replace('#/definitions/', '')));
-}
-
-/**
- * Generate a Java record for one JSON Schema.
- *
- * @param {string} className   Java class name
- * @param {object} schema      Parsed JSON Schema object
- * @returns {string}           Java source file contents
- */
-function generateRecord(className, schema) {
-  schema = objectUnionCarrier(schema);
-  const props = schema.properties || {};
-  const requiredSet = new Set(schema.required || []);
-
-  const fields = [];      // { name, wireName, javaType, required, description }
-  const constants = [];   // "public static final String JSON_FIELD_X = \"x\";"
-
-  for (const [name, propSchema] of Object.entries(props)) {
-    const req = requiredSet.has(name);
-    const javaType = mapType(propSchema, req);
-    fields.push({
-      name: toJavaFieldName(name),
-      wireName: name,
-      javaType,
-      required: req,
-      description: propertyDescription(propSchema, lookupLocalDefinition),
-    });
-    constants.push(`    /** JSON field name for {@code ${name}}. */`);
-    constants.push(`    public static final String ${toConstantName(name)} = "${name}";`);
-  }
-
-  const recordParams = fields
-    .map(f => `    ${f.javaType} ${f.name}`)
-    .join(',\n');
-
-  const doc = javadocComment('', toJavadocSummary(schema.description, className).replace(/"/g, "'"), componentParams(className, fields));
-
-  return [
-    `package ${javaPackage};`,
-    '',
-    doc,
-    `public record ${className}(`,
-    recordParams,
-    `) {`,
-    '',
-    ...constants,
-    '}',
-    '',
-  ].join('\n');
-}
-
-
-// The engine result schemas the locked 1.0 surface publishes as records; a
-// rename or removal of one fails generation below. Every other schema root
-// under vendor/spec/json-schemas is generated beside them.
-const TARGETS = [
-  'assertion',
-  'validation-error',
-  'warning',
-  'process-result',
-  'aggregate-result',
-  'suggestion',
-  'diff-result',
-  'access-rule-result',
-  'access-decision',
-  'evaluation-result',
-  'guide-scan-result',
-];
-
-// Schema roots this pass skips because another owner declares the Java type:
-// the reviewed OpenAPI graph below, which keeps the fields of every variant of
-// a union and types its enums, or a reviewed handwritten seam. A root whose
-// handwritten seam is retired moves to the OpenAPI graph, not to this pass.
-const SCHEMA_ROOTS_OWNED_ELSEWHERE = new Set([
-  'crosswalk-translation-result',
-  'explanation-trace',
-  'fix',
-  'guide-breakdown-entry',
-  'guide-scan-span',
-  'suggest-result',
-  'trace-entry',
-]);
-const schemaTargets = fs
-  .readdirSync(schemasDir)
-  .filter((name) => name.endsWith('.schema.json'))
-  .map((name) => name.replace('.schema.json', ''))
-  .filter((name) => !SCHEMA_ROOTS_OWNED_ELSEWHERE.has(name));
-const targets = [...new Set([...TARGETS, ...schemaTargets])]
-  .filter((name) => !SCHEMA_ROOTS_OWNED_ELSEWHERE.has(name))
-  .sort();
-
-const targetSchemas = new Map();
-for (const target of targets) {
-  const schemaPath = path.join(schemasDir, `${target}.schema.json`);
-  if (!fs.existsSync(schemaPath)) continue;
-  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-  targetSchemas.set(target, schema);
-  for (const [name, definition] of Object.entries(schema.definitions || {})) {
-    if (!localDefinitionsByName.has(name)) localDefinitionsByName.set(name, definition);
-  }
-}
-
-// File-local `definitions` entries a generated record actually references.
-// Most resolve to a type that already exists: a schema root of its own, an
-// OpenAPI component, or a reviewed handwritten seam. A definition that exists
-// only inside its parent file has no other owner, so the generator emits it
-// here. Without this a new nested contract detail would compile to a dangling
-// type name instead of a real Java record.
-const referencedLocalDefinitions = new Map();
-
-/** Record every file-local definition reachable from a schema's properties. */
-function collectLocalDefinitions(schema) {
-  const definitions = schema.definitions || {};
-  const visit = (value) => {
-    if (Array.isArray(value)) return value.forEach(visit);
-    if (value == null || typeof value !== 'object') return;
-    if (typeof value.$ref === 'string' && value.$ref.startsWith('#/definitions/')) {
-      const name = decodeURIComponent(value.$ref.replace('#/definitions/', ''));
-      if (resolveRef(value.$ref) === 'Object') return;
-      if (definitions[name] && !referencedLocalDefinitions.has(name)) {
-        referencedLocalDefinitions.set(name, definitions[name]);
-        visit(definitions[name]);
-      }
-    }
-    Object.values(value).forEach(visit);
-  };
-  visit(schema.properties || {});
-}
-
 let generated = 0;
-const generatedClassNames = new Set();
-for (const target of targets) {
-  const schemaPath = path.join(schemasDir, `${target}.schema.json`);
-  if (!fs.existsSync(schemaPath)) {
-    throw new Error(
-      `[gen] expected schema not found: ${schemaPath}. The 1.0 generated surface is locked, ` +
-        `so a renamed or dropped engine schema must fail generate-sources rather than silently ` +
-        `shrink the surface until javac or the api-surface golden trips downstream.`,
-    );
-  }
-  const schema = targetSchemas.get(target);
-  const className = toPascalCase(`${target}.schema.json`);
-  const source = generateRecord(className, schema);
-  const outPath = path.join(outputDir, `${className}.java`);
-  fs.writeFileSync(outPath, source, 'utf8');
-  generatedClassNames.add(className);
-  collectLocalDefinitions(schema);
-  console.log(`[gen] generated ${className}.java`);
-  generated++;
-}
 
 /**
  * Convert a declared wire token to an idiomatic Java constant name: words split at punctuation and
@@ -894,118 +622,57 @@ function generateEnum(className, values, description) {
   return `package ${javaPackage};\n\n${enumDeclaration(className, className, values, description)}\n`;
 }
 
-// Promote the file-local AccessRule definition to a real public type.
-// Its five values are canonical and must never be widened to String/Object.
-const categoryAccessSchema = JSON.parse(
-  fs.readFileSync(path.join(schemasDir, 'category-access-result.schema.json'), 'utf8'),
-);
-const accessRuleSchema = categoryAccessSchema.definitions?.AccessRule;
-if (!accessRuleSchema?.enum?.length) {
-  throw new Error('[gen] category-access-result must define the AccessRule enum');
+// Each tagged union is a sealed interface. Its records own the fields of their branch.
+const owners = new Map();
+for (const [name, schema] of Object.entries(openapi.components.schemas)) {
+  if (!schema.discriminator) continue;
+  for (const branch of unionBranches(openapi.components.schemas, name)) {
+    if (owners.has(branch)) throw new Error(`[gen] multiple union owners for ${branch}`);
+    owners.set(branch, name);
+  }
 }
-fs.writeFileSync(
-  path.join(outputDir, 'AccessRule.java'),
-  generateEnum('AccessRule', accessRuleSchema.enum, accessRuleSchema.description),
-  'utf8',
-);
-generatedClassNames.add('AccessRule');
-generated++;
 
-// These are the reviewed Java HTTP roots. References are walked recursively so
-// a contract change cannot silently introduce an absent component. Existing
-// canonical Java DTOs are reused; only missing reachable records are emitted.
-const OPENAPI_PUBLIC_ROOTS = [
-  ...namedContextEnvelopes,
-  'CtxAccessDescribeRequirementsRequestBody',
-  'CtxCrosswalkDescribeResponseBody',
-  'CtxDescribeResponseBody',
-  'CtxDocumentAuditRequestBody',
-  'GuideRuleSelection',
-  'ProcessingContext',
-  'RenderPreservation',
-  'CategoryView',
-  'ConceptView',
-  'FormatView',
-  'LabelPresetView',
-  'SchemeScope',
-  'SchemeSummary',
-];
-
-// These top-level contract types are generated from the OpenAPI contract, so an
-// enum's declared values always match the contract instead of an SDK-only
-// vocabulary.
-const GENERATED_OPENAPI_OWNERS = new Set([
-  'AccessComparisonResult',
-  'AccessOperandSource',
-  'AccessOperand',
-  'AccessRequirementsDescription',
-  'AccessRuleActivation',
-  'AccessRuleDescription',
-  'ArtifactReference',
-  'AssertionReference',
-  'AssertionSupport',
-  'AssessmentLimitation',
-  'ContentEvidenceSpan',
-  'ContextResolution',
-  'DecisionProposalOrigin',
-  'DocumentAuditReport',
-  'DocumentGuideAssessment',
-  'DocumentResponseCounts',
-  'DocumentResponseProfile',
-  'DocumentResponseProjection',
-  'DocumentUnmarkedSpan',
-  'Fix',
-  'FixAction',
-  'GuideCompilationStatus',
-  'GuideCompiledDetail',
-  'GuideCompiledResult',
-  'GuideContentEvaluation',
-  'GuideDeterminationInput',
-  'GuideFactReference',
-  'GuideFindingDetermination',
-  'GuideNomination',
-  'GuideScopeCoverage',
-  'GuideUnitEvaluation',
-  'ManualGuideSelection',
-  'ManualGuideSelectionInput',
-  'MarkingValidation',
-  'RuleReference',
-  'TraceInference',
-  'TraceRepair',
-  'TraceValidationIssue',
-  'WarningKind',
-]);
-
-// These contract locations intentionally carry opaque JSON values. Everything
-// else in the reviewed graph must have a concrete supported Java shape.
-const OPAQUE_FIELDS = new Set(['CategoryView.sort']);
-
-const reachableOpenapi = new Set();
-function collectOpenapiRefs(name) {
-  if (reachableOpenapi.has(name)) return;
-  const schema = openapi.components.schemas[name];
-  if (!schema) throw new Error(`[gen] missing OpenAPI component referenced by public root: ${name}`);
-  reachableOpenapi.add(name);
-  // An opaque field is carried as a plain value, so what it refers to is not part of the Java API.
-  const properties = Object.fromEntries(
-    Object.entries(schema.properties ?? {}).filter(([field]) => !OPAQUE_FIELDS.has(`${name}.${field}`)),
-  );
-  const visit = (value) => {
-    if (Array.isArray(value)) return value.forEach(visit);
-    if (value == null || typeof value !== 'object') return;
-    if (value.$ref?.startsWith('#/components/schemas/')) {
-      collectOpenapiRefs(value.$ref.split('/').at(-1));
+function unionBranches(schemas, name) {
+  const { oneOf, discriminator: { propertyName, mapping } } = schemas[name];
+  const branches = oneOf.map(({ $ref }) => componentName(schemas, $ref));
+  const tags = Object.create(null);
+  for (const branch of branches) {
+    const record = schemas[branch];
+    const tag = record.properties?.[propertyName];
+    const values = tag && (tag.$ref ? schemas[componentName(schemas, tag.$ref)] : tag);
+    if (!record.required?.includes(propertyName) || !(values?.const || values?.enum)) {
+      throw new Error(`[gen] ${branch} requires a declared ${propertyName} discriminator`);
     }
-    Object.values(value).forEach(visit);
-  };
-  visit(schema.properties ? { ...schema, properties } : schema);
+    for (const token of values.enum ?? [values.const]) {
+      if (Object.hasOwn(tags, token) || mapping[token] !== `#/components/schemas/${branch}`) {
+        throw new Error(`[gen] inconsistent discriminator mapping for ${name}.${token}`);
+      }
+      tags[token] = branch;
+    }
+  }
+  if (Object.keys(tags).length !== Object.keys(mapping).length) {
+    throw new Error(`[gen] unexpected discriminator in ${name}`);
+  }
+  return branches;
 }
-OPENAPI_PUBLIC_ROOTS.forEach(collectOpenapiRefs);
 
-const handwrittenDir = new URL('../src/main/java/com/ezclassify/rest/contract/', import.meta.url);
-const handwrittenClassNames = new Set(
-  fs.readdirSync(handwrittenDir).filter((name) => name.endsWith('.java')).map((name) => name.slice(0, -5)),
-);
+function generateUnion(name, schema) {
+  const branches = unionBranches(openapi.components.schemas, name);
+  const doc = javadocComment('', toJavadocSummary(schema.description, name));
+  const [first, ...others] = branches.map((branch) => openapi.components.schemas[branch]);
+  const methods = [];
+  for (const [field, property] of Object.entries(first.properties)) {
+    if (!others.every((branch) => branch.properties[field])) continue;
+    const type = openapiType(property, `${name}.${field}`, first.required.includes(field));
+    if (!others.every((branch) =>
+      type === openapiType(branch.properties[field], `${name}.${field}`, branch.required.includes(field)))) continue;
+    const description = field === schema.discriminator.propertyName
+      ? `The ${field} identifying this variant.`
+      : toJavadocSummary(property.description, field);
+    methods.push(`  /** @return ${description} */\n  ${type} ${toJavaFieldName(field)}();`);
+  }
+  return `package ${javaPackage};\n\n${doc}\npublic sealed interface ${name} permits ${branches.join(', ')} {\n${methods.join('\n')}\n}\n`;
+}
 
 /** Return every token from one closed string branch, or null for another shape. */
 function closedStringValues(schema) {
@@ -1053,7 +720,7 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
     const referenced = openapi.components.schemas[name];
     // OpenAPI aliases do not have a distinct Java runtime identity. Bind the
     // field to the canonical referenced record instead of inventing a wrapper.
-    if (referenced?.$ref) return openapiType(referenced, location, required, nestedTypes);
+    if (referenced?.type === 'array' || referenced?.$ref) return openapiType(referenced, location, required, nestedTypes);
     if (referenced?.type === 'object' && !referenced.properties && referenced.additionalProperties) {
       const valueType = boxed(
         openapiType(referenced.additionalProperties, `${name}.*`, true, nestedTypes),
@@ -1063,7 +730,6 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
     return name;
   }
   if (schema.oneOf || schema.anyOf) {
-    if (OPAQUE_FIELDS.has(location)) return 'Object';
     const nullable = nullableVariant(schema);
     if (nullable) return openapiType(nullable, location, false, nestedTypes);
     const flattened = flattenClosedStringUnion(schema);
@@ -1075,7 +741,6 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
     return openapiType(schema.allOf[0], location, required, nestedTypes);
   }
   if (Array.isArray(schema.type)) {
-    if (OPAQUE_FIELDS.has(location)) return 'Object';
     if (schema.type.length === 2 && schema.type.includes('null')) {
       const nonNullType = schema.type.find((type) => type !== 'null');
       return openapiType({ ...schema, type: nonNullType }, location, false, nestedTypes);
@@ -1091,13 +756,14 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
     return `java.util.List<${boxed(openapiType(schema.items || {}, `${location}[]`, true, nestedTypes))}>`;
   }
   if (schema.type === 'object') {
-    if (schema.properties && !OPAQUE_FIELDS.has(location)) {
+    if (schema.properties) {
       if (!nestedTypes) throw new Error(`[gen] anonymous object outside a record at ${location}`);
       const name = nestedTypeName(location);
       nestedTypes.set(name, { kind: 'record', name, schema, location });
       return name;
     }
-    return 'java.util.Map<String, Object>';
+    const itemType = openapiType(schema.additionalProperties ?? {}, `${location}.*`, true, nestedTypes);
+    return `java.util.Map<String, ${boxed(itemType)}>`;
   }
   if (schema.type === 'string') return 'String';
   if (schema.const != null) return typeof schema.const === 'string' ? 'String' : 'Object';
@@ -1108,100 +774,13 @@ function openapiType(schema, location, required = false, nestedTypes = null) {
   throw new Error(`[gen] unsupported OpenAPI shape at ${location}: ${JSON.stringify(schema)}`);
 }
 
-/** A property declaration without its annotations, for comparing two variants' declarations. */
-function declarationShape(property) {
-  const { description, example, examples, ...shape } = property;
-  return JSON.stringify(shape);
-}
-
-/** The name of the enum component a declaration refers to, or null for any other declaration. */
-function namedEnumComponent(declaration) {
-  if (!declaration.$ref) return null;
-  const name = declaration.$ref.split('/').at(-1);
-  return Array.isArray(openapi.components.schemas[name]?.enum) ? name : null;
-}
-
-/**
- * Merge the variants' declarations of one union property into the declaration the carrier uses.
- *
- * Declarations that agree keep that declaration. When every variant names its own enum for the
- * field, the field's vocabulary is all of them, so the carrier declares one enum holding every
- * value; typing it as one variant's enum would decode the others' values as unknown tokens. Other
- * closed string sets, such as the literal that tags each variant, stay a String. Any other
- * disagreement has no Java type and stops generation.
- */
-function mergedUnionProperty(location, declarations) {
-  if (new Set(declarations.map(declarationShape)).size === 1) return declarations[0];
-  const enums = declarations.map(namedEnumComponent);
-  if (enums.every(Boolean)) {
-    const names = [...new Set(enums)];
-    return {
-      type: 'string',
-      enum: [...new Set(declarations.flatMap(closedStringValues))],
-      description: `A value of ${names.map((name) => `{@link ${name}}`).join(' or ')}.`,
-    };
-  }
-  if (declarations.every((declaration) => closedStringValues(declaration) != null)) {
-    const description = mergedTagDescription(declarations);
-    return description ? { type: 'string', description } : { type: 'string' };
-  }
-  throw new Error(`[gen] incompatible public union property at ${location}`);
-}
-
-/**
- * The description of a union field each variant tags with its own closed values: the variants'
- * shared text, or each variant's values followed by its own text. Undefined when no variant
- * describes the field.
- *
- * @param {object[]} declarations  the variants' declarations of the field, in variant order
- */
-function mergedTagDescription(declarations) {
-  const texts = [...new Set(declarations.map((declaration) => declaration.description).filter(Boolean))];
-  if (texts.length <= 1) return texts[0];
-  return declarations
-    .filter((declaration) => declaration.description)
-    .map((declaration) => {
-      const values = closedStringValues(declaration).map((value) => `\`${value}\``).join(', ');
-      return `${values}: ${declaration.description}`;
-    })
-    .join(' ');
-}
-
 /** Resolve an OpenAPI `#/components/schemas/Name` reference to its schema. */
 function lookupOpenapiComponent(ref) {
   return openapi.components.schemas[ref.split('/').at(-1)];
 }
 
 function generateOpenapiRecord(className, schema) {
-  if (schema.anyOf) {
-    const variants = schema.anyOf.map((variant) => {
-      if (!variant.$ref) return variant;
-      const name = variant.$ref.split('/').at(-1);
-      const resolved = openapi.components.schemas[name];
-      if (!resolved) throw new Error(`[gen] missing public union variant ${name}`);
-      return resolved;
-    });
-    if (!variants.every((variant) => variant.type === 'object' && variant.properties)) {
-      throw new Error(`[gen] public component ${className} has an unsupported union`);
-    }
-    const declarations = new Map();
-    for (const variant of variants) {
-      for (const [name, property] of Object.entries(variant.properties)) {
-        if (!declarations.has(name)) declarations.set(name, []);
-        declarations.get(name).push(property);
-      }
-    }
-    const properties = Object.fromEntries(
-      [...declarations].map(([name, declared]) => [
-        name,
-        mergedUnionProperty(`${className}.${name}`, declared),
-      ]),
-    );
-    const required = variants
-      .map((variant) => new Set(variant.required || []))
-      .reduce((left, right) => new Set([...left].filter((name) => right.has(name))));
-    schema = { ...schema, type: 'object', properties, required: [...required], anyOf: undefined };
-  }
+  const parent = owners.has(className) ? ` implements ${owners.get(className)}` : '';
   if (schema.type !== 'object' || !schema.properties) {
     throw new Error(`[gen] public component ${className} is not a supported object record`);
   }
@@ -1265,18 +844,12 @@ function generateOpenapiRecord(className, schema) {
   // Resolving one nested record can discover deeper nested records or enums.
   for (const type of nestedTypes.values()) emitNested(type);
   const body = [constants.join('\n'), ...nestedSources].filter(Boolean).join('\n\n');
-  return `package ${javaPackage};\n\n${classDoc}\npublic record ${className}(\n${params}\n) {\n\n${body}\n}\n`;
+  return `package ${javaPackage};\n\n${classDoc}\npublic record ${className}(\n${params}\n)${parent} {\n\n${body}\n}\n`;
 }
 
-for (const name of [...reachableOpenapi].sort()) {
-  if (
-    generatedClassNames.has(name) ||
-    (handwrittenClassNames.has(name) && !GENERATED_OPENAPI_OWNERS.has(name))
-  ) {
-    continue;
-  }
+for (const name of openapiSchemas) {
   const schema = openapi.components.schemas[name];
-  if (schema.$ref) continue;
+  if (schema.$ref || schema.type === 'array') continue;
   if (schema.type === 'object' && !schema.properties && schema.additionalProperties) continue;
   // A union of string constants is a closed string enum, however the contract spells it.
   const closedStrings = schema.enum
@@ -1286,31 +859,9 @@ for (const name of [...reachableOpenapi].sort()) {
       : flattenClosedStringUnion(schema);
   const source = closedStrings
     ? generateEnum(name, closedStrings.enum, schema.description)
-    : generateOpenapiRecord(name, schema);
+    : schema.discriminator ? generateUnion(name, schema) : generateOpenapiRecord(name, schema);
   fs.writeFileSync(path.join(outputDir, `${name}.java`), source, 'utf8');
-  generatedClassNames.add(name);
   console.log(`[gen] generated ${name}.java from reviewed OpenAPI graph`);
-  generated++;
-}
-
-// Emitted last: a local definition only needs its own class when no schema
-// root, OpenAPI component, or reviewed handwritten seam already owns the name.
-for (const [name, schema] of [...referencedLocalDefinitions].sort(([a], [b]) => a.localeCompare(b))) {
-  if (resolveRef(`#/definitions/${encodeURIComponent(name)}`).startsWith('java.util.Map<')) continue;
-  if (generatedClassNames.has(name) || handwrittenClassNames.has(name)) continue;
-  // An instantiated schema refers to the existing generic Java owner. Emitting
-  // another record would duplicate that owner and create an illegal filename.
-  if (name.includes('<')) {
-    const owner = name.slice(0, name.indexOf('<'));
-    if (generatedClassNames.has(owner) || handwrittenClassNames.has(owner)) continue;
-    throw new Error(`[gen] unsupported file-local generic owner: ${name}`);
-  }
-  const source = schema.enum
-    ? generateEnum(name, schema.enum, schema.description)
-    : generateRecord(name, schema);
-  fs.writeFileSync(path.join(outputDir, `${name}.java`), source, 'utf8');
-  generatedClassNames.add(name);
-  console.log(`[gen] generated ${name}.java from a file-local schema definition`);
   generated++;
 }
 
