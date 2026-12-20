@@ -41,11 +41,11 @@ class EzClassifyClientOptionsTest {
           + "\"unrepresentable\":[]},\"notices\":[]}}";
   private static final String SUMMARY =
       "{\"id\":\"sample\",\"version\":\"1.0.0\",\"name\":\"Sample\",\"description\":\"A scheme.\","
-          + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
+          + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultOutputFormat\":\"long\","
           + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
           + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
           + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
-          + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
+          + "\"roleFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
 
   private final ExecutorService callers = Executors.newCachedThreadPool();
 
@@ -170,9 +170,9 @@ class EzClassifyClientOptionsTest {
     try (var stub = stub();
         var client = new EzClassifyClient(stub.url(), null, listening(seen))) {
       var context = client.context("sample", "1.0.0");
-      context.scheme().summary();
+      assertEquals("long", context.scheme().summary().defaultOutputFormat());
       seen.clear();
-      context.scheme().summary();
+      assertEquals(List.of("short"), context.scheme().summary().roleFormats().part());
       assertTrue(seen.isEmpty());
     }
   }

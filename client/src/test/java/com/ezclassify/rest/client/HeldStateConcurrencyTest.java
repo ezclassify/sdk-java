@@ -40,11 +40,11 @@ class HeldStateConcurrencyTest {
     return "{\"id\":\"district\",\"version\":\""
         + version
         + "\",\"name\":\"District\",\"description\":\"A district scheme.\","
-        + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultRenderFormat\":\"long\","
+        + "\"defaultScope\":\"banner\",\"scopeLabel\":\"Scope\",\"defaultOutputFormat\":\"long\","
         + "\"roleAware\":true,\"hasParts\":true,\"hasWholeCategoryRequirements\":true,\"marking\":\"HIGH\","
         + "\"vocabulary\":{\"whole\":{\"singular\":\"banner\",\"plural\":\"banners\"}},"
         + "\"referenceSurfaceLabel\":{\"singular\":\"Handbook\",\"plural\":\"Handbooks\"},"
-        + "\"contextFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
+        + "\"roleFormats\":{\"whole\":[\"long\"],\"part\":[\"short\"]}}";
   }
 
   private static final String SCOPES = "[{\"id\":\"banner\",\"label\":\"Banner\"}]";
