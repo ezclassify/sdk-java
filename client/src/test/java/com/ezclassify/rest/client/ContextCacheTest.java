@@ -56,7 +56,7 @@ class ContextCacheTest {
           + "\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},"
           + "\"access\":{\"kind\":\"access\",\"id\":\"cui-access\",\"version\":\"1.0.0\"},"
           + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"ezclassify-cui\",\"version\":\"20260720.0.0\"},"
-          + "\"name\":\"CUI rule\",\"requirementText\":\"Agency staff only\",\"attributesNeeded\":[\"agency\"],"
+          + "\"name\":\"CUI rule\",\"attributesNeeded\":[\"agency\"],"
           + "\"dependsOn\":[],\"overrides\":[]}]}";
 
   @Test

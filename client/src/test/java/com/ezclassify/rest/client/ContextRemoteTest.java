@@ -195,10 +195,10 @@ class ContextRemoteTest {
         "{\"granted\":true,\"rules\":[{\"outcome\":\"granted\",\"reason\":\"clearance matched\",\"name\":\"Clr\",\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"}}],\"warnings\":[]}");
     ROUTES.put(
         "/access/describe-requirements",
-        "{\"marking\":\"RED//ORG\",\"assertions\":[],\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"appliedRules\":[{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\",\"source\":null}],\"rules\":[],\"combinedRequirementText\":\"Org members only\",\"combinedAttributesNeeded\":[\"membership\"],\"lines\":[]}");
+        "{\"marking\":\"RED//ORG\",\"assertions\":[],\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"appliedRules\":[{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\",\"source\":null}],\"rules\":[],\"combinedAttributesNeeded\":[\"membership\"]}");
     ROUTES.put(
         "/access/rules",
-        "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"name\":\"ORG\",\"requirementText\":\"Org members only\",\"attributesNeeded\":[\"membership\"],\"dependsOn\":[],\"overrides\":[],\"lines\":[]}]}");
+        "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"access\":{\"kind\":\"access\",\"id\":\"ap\",\"version\":\"1.0.0\",\"digest\":\"sha256:access\"},\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:scheme\"},\"name\":\"ORG\",\"description\":\"Org members only\",\"attributesNeeded\":[\"membership\"],\"dependsOn\":[],\"overrides\":[]}]}");
     ROUTES.put(
         "/crosswalk/describe",
         "{\"crosswalks\":[{\"id\":\"a-to-b\",\"version\":\"1.0.0\",\"name\":\"A to B\",\"source\":\"a\",\"target\":\"b\",\"mappings\":[{\"id\":\"open\",\"source\":\"Level: Open\",\"targets\":[\"Level: Green\"],\"disposition\":\"carry\",\"reason\":\"Equivalent.\"}],\"selections\":[{\"id\":\"shared\",\"strategy\":\"first-match\",\"candidates\":[{\"id\":\"otherwise\",\"disposition\":\"review\",\"trigger\":\"Otherwise\",\"reason\":\"Needs a reviewer.\"}]}]}]}");
@@ -1049,7 +1049,7 @@ class ContextRemoteTest {
   @Test
   void accessDescribeRequirements() {
     AccessRequirementsDescription r = connect().access().describeRequirements("RED//ORG").result();
-    assertEquals(1, r.combinedAttributesNeeded().size());
+    assertEquals(List.of("membership"), r.combinedAttributesNeeded());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/access/describe-requirements", lastPath);
   }
 
@@ -1074,6 +1074,8 @@ class ContextRemoteTest {
     List<AccessRuleDescription> rules = connect().access().rules();
     assertEquals(1, rules.size());
     assertEquals("ORG", rules.get(0).name());
+    assertEquals("Org members only", rules.get(0).description());
+    assertEquals(List.of("membership"), rules.get(0).attributesNeeded());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/access/rules", lastPath);
     assertEquals("GET", lastMethod);
     assertEquals(List.of("r1"), connect().access().ruleIds());
