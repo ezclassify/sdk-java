@@ -54,7 +54,7 @@ class HeldStateConcurrencyTest {
           + "\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},"
           + "\"access\":{\"kind\":\"access\",\"id\":\"a\",\"version\":\"1.0.0\"},"
           + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"district\",\"version\":\"1.0.0\"},"
-          + "\"name\":\"Rule\",\"requirementText\":\"Staff only\",\"attributesNeeded\":[],"
+          + "\"name\":\"Rule\",\"attributesNeeded\":[],"
           + "\"dependsOn\":[],\"overrides\":[]}]}";
 
   private static ClientStubServer stub() throws Exception {
