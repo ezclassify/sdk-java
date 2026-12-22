@@ -253,7 +253,7 @@ class RequestSchemaConformanceTest {
     c.put(
         "scheme.apply-preset",
         new Case("scheme/apply-preset", x -> x.scheme().applyPreset("default-label", "banner")));
-    c.put("guide.scan", new Case("guide/scan", x -> x.guide().scan("secret text", "g1")));
+    c.put("guide.scan", new Case("guide/scan", x -> x.guide().scan("budget text", "g1")));
     c.put(
         "guide.evaluate",
         new Case(

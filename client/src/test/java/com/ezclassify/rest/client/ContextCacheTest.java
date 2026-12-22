@@ -39,24 +39,24 @@ class ContextCacheTest {
       "{\"resolution\":{\"contextId\":\"cache-test\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[]},\"result\":{\"level\":{\"suggestions\":[],\"warnings\":[]}}}";
   private static final Assertion LEVEL =
       new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
-  private static final String CUI_PREFIX = "/v1/ctx/ezclassify-cui/20260720.0.0";
-  private static final String CUI_ENVELOPE =
-      "{\"resolution\":{\"contextId\":\"ezclassify-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
-          + "\"result\":{\"valid\":true,\"rendered\":\"CUI\",\"inputWasValid\":true,"
-          + "\"assertions\":[{\"categoryId\":\"cui_designator\",\"conceptId\":\"CUI\",\"confidence\":\"certain\","
+  private static final String TEAM_PREFIX = "/v1/ctx/team-files/20260720.0.0";
+  private static final String TEAM_ENVELOPE =
+      "{\"resolution\":{\"contextId\":\"team-files\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
+          + "\"result\":{\"valid\":true,\"rendered\":\"TEAM\",\"inputWasValid\":true,"
+          + "\"assertions\":[{\"categoryId\":\"audience\",\"conceptId\":\"TEAM\",\"confidence\":\"certain\","
           + "\"source\":\"parse\"}],\"errors\":[],\"warnings\":[],\"appliedFixes\":[],\"proposedFixes\":[],"
           + "\"assessment\":{\"emitted\":[],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]},"
           + "\"renders\":{},\"notices\":[]}}";
-  private static final String CUI_CONCEPT_ENVELOPE =
-      "{\"resolution\":{\"contextId\":\"ezclassify-cui\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
-          + "\"result\":{\"conceptId\":\"CUI\",\"categoryId\":\"cui_designator\",\"name\":\"CUI\","
-          + "\"lines\":[\"CUI\"],\"rules\":[]}}";
-  private static final String CUI_ACCESS_RULES =
-      "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"cui-access\",\"version\":\"1.0.0\"},"
+  private static final String TEAM_CONCEPT_ENVELOPE =
+      "{\"resolution\":{\"contextId\":\"team-files\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
+          + "\"result\":{\"conceptId\":\"TEAM\",\"categoryId\":\"audience\",\"name\":\"TEAM\","
+          + "\"lines\":[\"TEAM\"],\"rules\":[]}}";
+  private static final String TEAM_ACCESS_RULES =
+      "{\"rules\":[{\"rule\":{\"artifact\":{\"kind\":\"access\",\"id\":\"team-access\",\"version\":\"1.0.0\"},"
           + "\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},"
-          + "\"access\":{\"kind\":\"access\",\"id\":\"cui-access\",\"version\":\"1.0.0\"},"
-          + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"ezclassify-cui\",\"version\":\"20260720.0.0\"},"
-          + "\"name\":\"CUI rule\",\"attributesNeeded\":[\"agency\"],"
+          + "\"access\":{\"kind\":\"access\",\"id\":\"team-access\",\"version\":\"1.0.0\"},"
+          + "\"scheme\":{\"kind\":\"scheme\",\"id\":\"team-files\",\"version\":\"20260720.0.0\"},"
+          + "\"name\":\"TEAM rule\",\"attributesNeeded\":[\"team\"],"
           + "\"dependsOn\":[],\"overrides\":[]}]}";
 
   @Test
@@ -71,9 +71,9 @@ class ContextCacheTest {
             new String[] {"scheme/explain", TRACE_ENVELOPE},
             new String[] {"scheme/suggest-for-categories", SUGGESTIONS_ENVELOPE},
             new String[] {"access/check", DECISION},
-            new String[] {"scheme/process", CUI_ENVELOPE},
-            new String[] {"scheme/describe-concept", CUI_CONCEPT_ENVELOPE},
-            new String[] {"access/rules", CUI_ACCESS_RULES});
+            new String[] {"scheme/process", TEAM_ENVELOPE},
+            new String[] {"scheme/describe-concept", TEAM_CONCEPT_ENVELOPE},
+            new String[] {"access/rules", TEAM_ACCESS_RULES});
     List<String> failures = new ArrayList<>();
     for (String[] answer : answers) {
       for (String error :
@@ -85,43 +85,43 @@ class ContextCacheTest {
   }
 
   @Test
-  void callerMutationCannotAlterLaterCachedCuiProcessResult() throws Exception {
+  void callerMutationCannotAlterLaterCachedTeamProcessResult() throws Exception {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/scheme/process",
-                CUI_ENVELOPE),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/scheme/process",
+                TEAM_ENVELOPE),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
-        var first = context.scheme().process("CUI");
-        assertEquals("CUI", first.result().assertions().get(0).conceptId());
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
+        var first = context.scheme().process("TEAM");
+        assertEquals("TEAM", first.result().assertions().get(0).conceptId());
         first.result().assertions().clear();
-        var later = context.scheme().process("CUI");
-        assertEquals("CUI", later.result().assertions().get(0).conceptId());
+        var later = context.scheme().process("TEAM");
+        assertEquals("TEAM", later.result().assertions().get(0).conceptId());
         assertEquals(2, stub.requestCount());
       }
     }
   }
 
   @Test
-  void cachedCuiConceptDescriptionReturnsFreshParsedResult() throws Exception {
+  void cachedTeamConceptDescriptionReturnsFreshParsedResult() throws Exception {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/scheme/describe-concept",
-                CUI_CONCEPT_ENVELOPE),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/scheme/describe-concept",
+                TEAM_CONCEPT_ENVELOPE),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
-        var first = context.scheme().describeConcept("CUI", "cui_designator");
-        var later = context.scheme().describeConcept("CUI", "cui_designator");
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
+        var first = context.scheme().describeConcept("TEAM", "audience");
+        var later = context.scheme().describeConcept("TEAM", "audience");
         assertNotSame(first.result(), later.result());
-        assertEquals("CUI", later.result().lines().get(0));
+        assertEquals("TEAM", later.result().lines().get(0));
         assertEquals(2, stub.requestCount());
       }
     }
@@ -132,17 +132,17 @@ class ContextCacheTest {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/access/rules",
-                CUI_ACCESS_RULES),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/access/rules",
+                TEAM_ACCESS_RULES),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
         var first = context.access().rules();
         first.get(0).attributesNeeded().clear();
         var later = context.access().rules();
-        assertEquals("agency", later.get(0).attributesNeeded().get(0));
+        assertEquals("team", later.get(0).attributesNeeded().get(0));
         assertEquals(2, stub.requestCount());
       }
     }
@@ -153,15 +153,15 @@ class ContextCacheTest {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/access/rules",
-                "{\"marking\":\"CUI\"," + CUI_ACCESS_RULES.substring(1)),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/access/rules",
+                "{\"marking\":\"TEAM\"," + TEAM_ACCESS_RULES.substring(1)),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
-        assertEquals("CUI rule", context.access().rules().get(0).name());
-        assertEquals("CUI", context.access().marking());
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
+        assertEquals("TEAM rule", context.access().rules().get(0).name());
+        assertEquals("TEAM", context.access().marking());
         assertEquals(2, stub.requestCount());
       }
     }
@@ -172,13 +172,13 @@ class ContextCacheTest {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/access/rules",
-                CUI_ACCESS_RULES),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/access/rules",
+                TEAM_ACCESS_RULES),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        assertNull(client.context("ezclassify-cui", "20260720.0.0").access().marking());
+        assertNull(client.context("team-files", "20260720.0.0").access().marking());
       }
     }
   }
@@ -188,17 +188,18 @@ class ContextCacheTest {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/access/rules",
-                "{\"marking\":7," + CUI_ACCESS_RULES.substring(1)),
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/access/rules",
+                "{\"marking\":7," + TEAM_ACCESS_RULES.substring(1)),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
         assertThrows(MalformedResponseException.class, () -> context.access().marking());
         stub.setResponse(
-            CUI_PREFIX + "/access/rules", "{\"marking\":\"CUI\"," + CUI_ACCESS_RULES.substring(1));
-        assertEquals("CUI", context.access().marking());
+            TEAM_PREFIX + "/access/rules",
+            "{\"marking\":\"TEAM\"," + TEAM_ACCESS_RULES.substring(1));
+        assertEquals("TEAM", context.access().marking());
       }
     }
   }
@@ -208,24 +209,24 @@ class ContextCacheTest {
     try (ClientStubServer stub =
         new ClientStubServer(
             Map.of(
-                CUI_PREFIX,
-                ClientStubServer.description(CUI_PREFIX),
-                CUI_PREFIX + "/scheme/describe-concept",
+                TEAM_PREFIX,
+                ClientStubServer.description(TEAM_PREFIX),
+                TEAM_PREFIX + "/scheme/describe-concept",
                 "{\"resolution\":{},\"result\":{}}",
-                CUI_PREFIX + "/access/rules",
+                TEAM_PREFIX + "/access/rules",
                 "{}"),
             "20260720.0.0")) {
       try (EzClassifyClient client = stub.newClient()) {
-        EzClassifyContext context = client.context("ezclassify-cui", "20260720.0.0");
+        EzClassifyContext context = client.context("team-files", "20260720.0.0");
         assertThrows(
             EzClassifyClientException.class,
-            () -> context.scheme().describeConcept("CUI", "cui_designator"));
-        stub.setResponse(CUI_PREFIX + "/scheme/describe-concept", CUI_CONCEPT_ENVELOPE);
+            () -> context.scheme().describeConcept("TEAM", "audience"));
+        stub.setResponse(TEAM_PREFIX + "/scheme/describe-concept", TEAM_CONCEPT_ENVELOPE);
         assertEquals(
-            "CUI", context.scheme().describeConcept("CUI", "cui_designator").result().conceptId());
+            "TEAM", context.scheme().describeConcept("TEAM", "audience").result().conceptId());
         assertThrows(EzClassifyClientException.class, () -> context.access().rules());
-        stub.setResponse(CUI_PREFIX + "/access/rules", CUI_ACCESS_RULES);
-        assertEquals("CUI rule", context.access().rules().get(0).name());
+        stub.setResponse(TEAM_PREFIX + "/access/rules", TEAM_ACCESS_RULES);
+        assertEquals("TEAM rule", context.access().rules().get(0).name());
         assertEquals(5, stub.requestCount());
       }
     }

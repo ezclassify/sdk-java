@@ -162,10 +162,10 @@ class ContextRemoteTest {
         "{\"rendered\":\"LEVEL-HIGH\",\"assessment\":{\"emitted\":[{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"value\":\"A&B\"}],\"omitted\":[],\"collapsed\":[],\"conflicts\":[],\"unrepresentable\":[]}}");
     ROUTES.put(
         "/scheme/check-coverage",
-        "{\"covered\":false,\"missing\":[],\"missingLabels\":[\"TS\"],\"excess\":[],\"excessLabels\":[],\"rendered\":\"TS\"}");
+        "{\"covered\":false,\"missing\":[],\"missingLabels\":[\"LEVEL-HIGH\"],\"excess\":[],\"excessLabels\":[],\"rendered\":\"LEVEL-HIGH\"}");
     ROUTES.put(
         "/scheme/describe-concept",
-        "{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"name\":\"High\",\"lines\":[\"High\"],\"definition\":\"the high level\"}");
+        "{\"conceptId\":\"L_H\",\"categoryId\":\"level\",\"name\":\"High\",\"marking\":\"(TEAM)\",\"viewsMarking\":\"(OPEN)\",\"membersMarking\":\"(STAFF)\",\"lines\":[\"High\"],\"definition\":\"the high level\"}");
     ROUTES.put(
         "/scheme/diff",
         "{\"added\":[{\"conceptId\":\"A\",\"categoryId\":\"c\",\"confidence\":\"certain\",\"source\":\"parse\"}],\"removed\":[],\"common\":[]}");
@@ -183,7 +183,7 @@ class ContextRemoteTest {
             + "{\"id\":\"L_L\",\"name\":\"Low\",\"views\":{\"default\":\"L\"},\"categories\":[\"level\"],\"parents\":[],\"position\":1,\"aliases\":[]}]");
     ROUTES.put(
         "/guide/scan",
-        "[{\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"},\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"matchedKeywords\":[\"secret\"],\"spans\":[{\"span\":{\"start\":0,\"end\":6},\"label\":\"secret\"}],\"guideId\":\"g1\"}]");
+        "[{\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"},\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"matchedKeywords\":[\"budget\"],\"spans\":[{\"span\":{\"start\":0,\"end\":6},\"label\":\"budget\"}],\"guideId\":\"g1\"}]");
     ROUTES.put(
         "/guide/evaluate",
         "{\"selectedRules\":[{\"name\":\"Rule 1\",\"outcome\":{\"rendered\":\"H\"},\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"}}],\"activeComputedRules\":[],\"breakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},\"isComputed\":false,\"wasOverridden\":true,\"overriddenBy\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r2\",\"ruleDigest\":\"sha256:r2\"}}],\"contributingBreakdown\":[{\"rule\":{\"artifact\":{\"kind\":\"guide\",\"id\":\"g1\",\"version\":\"1.0.0\",\"digest\":\"sha256:g\"},\"ruleId\":\"r1\",\"ruleDigest\":\"sha256:r1\"},\"outcome\":{\"rendered\":\"H\"},\"isComputed\":true,\"wasOverridden\":false}],\"targets\":[{\"scheme\":{\"kind\":\"scheme\",\"id\":\"s\",\"version\":\"1.0.0\",\"digest\":\"sha256:s\"},\"rendered\":\"H\",\"effectiveMarkings\":[\"H\"],\"explanations\":[]}]}");
@@ -834,6 +834,9 @@ class ContextRemoteTest {
   void schemeDescribeConceptUsesGetWithQuery() {
     ConceptDescription d = connect().scheme().describeConcept("L_H", "level").result();
     assertEquals("High", d.name());
+    assertEquals("(TEAM)", d.marking());
+    assertEquals("(OPEN)", d.viewsMarking());
+    assertEquals("(STAFF)", d.membersMarking());
     assertEquals(1, d.lines().size());
     assertEquals("GET", lastMethod);
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/describe-concept", lastPath);
@@ -934,7 +937,7 @@ class ContextRemoteTest {
 
   @Test
   void guideScan() {
-    List<GuideScanResult> g = connect().guide().scan("secret", "g1").result();
+    List<GuideScanResult> g = connect().guide().scan("budget", "g1").result();
     assertEquals(1, g.size());
     assertEquals("r1", g.get(0).rule().ruleId());
     assertEquals("/v1/ctx/acme-ctx/1.0.0/guide/scan", lastPath);

@@ -32,6 +32,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check public examples
+        run: python3 .github/check-public-examples.py
+
       # CONTRIBUTING.md says a pull request whose commits are not signed off
       # cannot be merged. This is what makes that sentence true.
       - name: Commits carry a Developer Certificate of Origin sign-off

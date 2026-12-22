@@ -29,19 +29,20 @@ import java.util.logging.Logger;
  * }
  * }</pre>
  *
- * <p>Validating, rolling up and checking access against the {@code capco-demo} Context of the free
- * developer runtime, a demo subset of IC Classification and Control Markings (CAPCO):
+ * <p>Validating, rolling up and checking access against the {@code cedar-valley} Context of the
+ * free developer runtime, which models a fictional school district.
  *
  * <pre>{@code
  * try (EzClassifyClient client = new EzClassifyClient("http://localhost:3000")) {
- *   EzClassifyContext context = client.context("capco-demo", "1.0.0");
- *   context.scheme().validate("SECRET//NOFORN").result().valid();           // true
+ *   EzClassifyContext context = client.context("cedar-valley", "1.0.0");
+ *   context.scheme().validate("CONFIDENTIAL//FINANCIAL INFORMATION").result().valid(); // true
  *   context.scheme().aggregate(List.of(
- *       "SECRET//REL TO USA, GBR, CAN",
- *       "CONFIDENTIAL//REL TO USA, GBR",
- *       "UNCLASSIFIED")).result().rendered();                               // SECRET//REL TO USA, GBR
- *   context.access().checkByMarking("SECRET//NOFORN",
- *       Map.of("clearance", "SECRET", "nationality", "GBR")).result().granted(); // false
+ *       "INTERNAL//STUDENT TRANSPORTATION SERVICES",
+ *       "CONFIDENTIAL//FINANCIAL INFORMATION",
+ *       "PUBLIC")).result().rendered(); // CONFIDENTIAL//FINANCIAL INFORMATION
+ *   context.access().checkByMarking("CONFIDENTIAL//FINANCIAL INFORMATION",
+ *       Map.of("clearance", "CONFIDENTIAL",
+ *           "recipient_organizations", List.of("CEDAR_VALLEY_DISTRICT"))).result().granted(); // false
  * }
  * }</pre>
  */

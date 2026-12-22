@@ -25,9 +25,9 @@ class LiveServerSmokeTest {
   private static final String CONTEXT_ID = "cedar-valley-protection";
 
   /** A Context whose guide nominates a finding in {@link #GUIDE_TEXT}. */
-  private static final String GUIDE_CONTEXT_ID = "capco-demo";
+  private static final String GUIDE_CONTEXT_ID = "cedar-valley";
 
-  private static final String GUIDE_TEXT = "A test is scheduled for 12 March.";
+  private static final String GUIDE_TEXT = "The supplier bid is attached.";
 
   private static EzClassifyClient liveClient() {
     String preset = firstNonBlank(env("EZC_SMOKE_URL"), System.getProperty("ezc.smoke.url"));

@@ -334,7 +334,7 @@ class ContextJsonTest {
             "{\"rendered\":\"LEVEL-A\",\"valid\":true,\"notices\":[{\"conceptId\":\"ORG\","
                 + "\"conceptName\":\"Organization Only\",\"type\":\"warning\","
                 + "\"text\":\"handle inside the organization\",\"required\":true,"
-                + "\"views\":{\"ism\":\"ORCON\",\"banner\":\"ORG ONLY\"}}]}");
+                + "\"views\":{\"short\":\"ORG\",\"banner\":\"ORG ONLY\"}}]}");
 
     List<Notice> notices = ContextJson.aggregateResult(aggregate).notices();
     assertEquals(1, notices.size());
@@ -343,7 +343,7 @@ class ContextJsonTest {
     assertEquals(ConceptNoticeType.WARNING, notices.get(0).type());
     assertEquals("handle inside the organization", notices.get(0).text());
     assertTrue(notices.get(0).required());
-    assertEquals(Map.of("ism", "ORCON", "banner", "ORG ONLY"), notices.get(0).views());
+    assertEquals(Map.of("short", "ORG", "banner", "ORG ONLY"), notices.get(0).views());
   }
 
   @Test
