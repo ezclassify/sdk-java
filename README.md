@@ -29,7 +29,7 @@ Java 17+.
 
 ## Quickstart
 
-Start with the free developer runtime. It is one container that serves the built-in Contexts, such as `capco-demo` and `cedar-valley`, over real HTTP, with no license, credentials or account. The client is plain Java 17+.
+Start with the free developer runtime. It is one container that serves the built-in Contexts, such as `tlp` and `cedar-valley`, over real HTTP, with no license, credentials or account. The client is plain Java 17+.
 
 ```sh
 docker run --rm -p 3000:8080 ghcr.io/ezclassify/dev
@@ -60,7 +60,8 @@ INTERNAL valid=true
 
 ### Validate, roll up and check access
 
-The `capco-demo` Context on the developer runtime is a demo subset of CAPCO. It validates a marking, rolls several markings up into one overall marking, and checks access for a user. The guides and access rules in it are notional demo content.
+Cedar Valley combines the markings on three files into one label for the packet.
+The district reader has the right clearance but lacks permission to see financial information.
 
 ```java
 import com.ezclassify.rest.client.EzClassifyClient;
@@ -69,23 +70,24 @@ import com.ezclassify.rest.contract.AccessRuleResult;
 import java.util.List;
 import java.util.Map;
 
-public class CapcoDemo {
+public class CedarValleyDemo {
     public static void main(String[] args) {
         try (EzClassifyClient client = new EzClassifyClient("http://localhost:3000")) {
-            EzClassifyContext context = client.context("capco-demo", "1.0.0");
+            EzClassifyContext context = client.context("cedar-valley", "1.0.0");
 
-            var read = context.scheme().validate("SECRET//NOFORN").result();
+            var read = context.scheme().validate("CONFIDENTIAL//FINANCIAL INFORMATION").result();
             System.out.println(read.rendered() + " valid=" + read.valid());
 
             var overall = context.scheme().aggregate(List.of(
-                    "SECRET//REL TO USA, GBR, CAN",
-                    "CONFIDENTIAL//REL TO USA, GBR",
-                    "UNCLASSIFIED")).result();
+                    "INTERNAL//STUDENT TRANSPORTATION SERVICES",
+                    "CONFIDENTIAL//FINANCIAL INFORMATION",
+                    "PUBLIC")).result();
             System.out.println(overall.rendered());
 
             var decision = context.access().checkByMarking(
-                    "SECRET//NOFORN",
-                    Map.of("clearance", "SECRET", "nationality", "GBR")).result();
+                    "CONFIDENTIAL//FINANCIAL INFORMATION",
+                    Map.of("clearance", "CONFIDENTIAL",
+                           "recipient_organizations", List.of("CEDAR_VALLEY_DISTRICT"))).result();
             System.out.println("granted=" + decision.granted());
             for (var rule : decision.rules()) {
                 if (!AccessRuleResult.Outcome.NOT_APPLICABLE.equals(rule.outcome())) {
@@ -98,15 +100,13 @@ public class CapcoDemo {
 ```
 
 ```text
-SECRET//NOFORN valid=true
-SECRET//REL TO USA, GBR
+CONFIDENTIAL//FINANCIAL INFORMATION valid=true
+CONFIDENTIAL//FINANCIAL INFORMATION
 granted=false
-  Clearance level: granted
-  NOFORN: USA nationality claim required (demo): denied
-  Foreign disclosure: USA, or named on the REL TO or DISPLAY ONLY list (demo): denied
+  Protection clearance: granted
+  Sensitive content permissions: denied
+  Recipient organization: granted
 ```
-
-The reader meets the clearance level. The demo policy denies access because the reader has a GBR nationality claim and the document carries NOFORN with no foreign release authorization.
 
 ### Swap to your runtime
 
