@@ -2365,6 +2365,24 @@ public final class com.ezclassify.rest.contract.FormatHeaderPosition$Value exten
   public static final com.ezclassify.rest.contract.FormatHeaderPosition$Value SUFFIX;
   public static final com.ezclassify.rest.contract.FormatHeaderPosition$Value UNKNOWN;
 }
+public final class com.ezclassify.rest.contract.FormatPhrase extends java.lang.Record {
+  public com.ezclassify.rest.contract.FormatPhrase(java.lang.String, java.util.List<com.ezclassify.rest.contract.AssertionReference>, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public java.lang.String citation();
+  public java.lang.String definition();
+  public java.lang.String guidance();
+  public java.lang.String name();
+  public java.lang.String text();
+  public java.util.List<com.ezclassify.rest.contract.AssertionReference> concepts();
+  public static final java.lang.String JSON_FIELD_CITATION = "citation";
+  public static final java.lang.String JSON_FIELD_CONCEPTS = "concepts";
+  public static final java.lang.String JSON_FIELD_DEFINITION = "definition";
+  public static final java.lang.String JSON_FIELD_GUIDANCE = "guidance";
+  public static final java.lang.String JSON_FIELD_NAME = "name";
+  public static final java.lang.String JSON_FIELD_TEXT = "text";
+}
 public final class com.ezclassify.rest.contract.FormatSyntax extends java.lang.Record {
   public com.ezclassify.rest.contract.FormatSyntax(com.ezclassify.rest.contract.FormatSyntaxType);
   public com.ezclassify.rest.contract.FormatSyntaxType type();
@@ -2389,7 +2407,7 @@ public final class com.ezclassify.rest.contract.FormatSyntaxType$Value extends j
 }
 public final class com.ezclassify.rest.contract.FormatView extends java.lang.Record {
   public com.ezclassify.rest.contract.FormatSyntax syntax();
-  public com.ezclassify.rest.contract.FormatView(java.lang.String, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.ProcessingRole>, com.ezclassify.rest.contract.ProcessingRole, com.ezclassify.rest.contract.RenderFormatMode, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.util.List<com.ezclassify.rest.contract.TierComposition>>, java.util.Map<java.lang.String, com.ezclassify.rest.contract.EachAffix>, java.util.List<com.ezclassify.rest.contract.FormatHeaderAssociation>, com.ezclassify.rest.contract.FormatSyntax);
+  public com.ezclassify.rest.contract.FormatView(java.lang.String, java.lang.String, java.lang.String, java.util.List<com.ezclassify.rest.contract.ProcessingRole>, com.ezclassify.rest.contract.ProcessingRole, com.ezclassify.rest.contract.RenderFormatMode, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.util.List<com.ezclassify.rest.contract.TierComposition>>, java.util.Map<java.lang.String, com.ezclassify.rest.contract.EachAffix>, java.util.List<com.ezclassify.rest.contract.FormatHeaderAssociation>, java.util.List<com.ezclassify.rest.contract.FormatPhrase>, com.ezclassify.rest.contract.FormatSyntax);
   public com.ezclassify.rest.contract.ProcessingRole role();
   public com.ezclassify.rest.contract.RenderFormatMode mode();
   public final boolean equals(java.lang.Object);
@@ -2403,6 +2421,7 @@ public final class com.ezclassify.rest.contract.FormatView extends java.lang.Rec
   public java.lang.String surface();
   public java.lang.String view();
   public java.util.List<com.ezclassify.rest.contract.FormatHeaderAssociation> headers();
+  public java.util.List<com.ezclassify.rest.contract.FormatPhrase> phrases();
   public java.util.List<com.ezclassify.rest.contract.ProcessingRole> defaultFor();
   public java.util.List<java.lang.String> categoryOrder();
   public java.util.Map<java.lang.String, com.ezclassify.rest.contract.EachAffix> categoryEach();
@@ -2420,6 +2439,7 @@ public final class com.ezclassify.rest.contract.FormatView extends java.lang.Rec
   public static final java.lang.String JSON_FIELD_ID = "id";
   public static final java.lang.String JSON_FIELD_MODE = "mode";
   public static final java.lang.String JSON_FIELD_OUTPUT_VIEW = "outputView";
+  public static final java.lang.String JSON_FIELD_PHRASES = "phrases";
   public static final java.lang.String JSON_FIELD_PREFIX = "prefix";
   public static final java.lang.String JSON_FIELD_ROLE = "role";
   public static final java.lang.String JSON_FIELD_SEPARATOR = "separator";
