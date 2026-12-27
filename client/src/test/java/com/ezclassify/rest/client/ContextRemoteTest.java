@@ -231,7 +231,8 @@ class ContextRemoteTest {
   @Test
   void factsSuggestionsSendOnlyAssertionsAndKeepExplicitFalse() {
     var fact =
-        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+        new Assertion(
+            "L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
     connect()
         .scheme()
         .suggest(
@@ -506,7 +507,8 @@ class ContextRemoteTest {
   @Test
   void schemeProcessSendsTypedTextAndChosenFactsTogether() {
     Assertion chosen =
-        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+        new Assertion(
+            "L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
     connect()
         .scheme()
         .process(
@@ -547,7 +549,8 @@ class ContextRemoteTest {
   @Test
   void schemeProcessSendsWholeAssertionsWithWholeText() {
     Assertion carried =
-        new Assertion("HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null);
+        new Assertion(
+            "HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null, null);
     MarkingDocument part = new MarkingDocument(new MarkingInput("H//A", List.of(carried)), null);
     connect()
         .scheme()
@@ -599,7 +602,8 @@ class ContextRemoteTest {
   @Test
   void schemeValidateSendsFactsWithNoInputBesideThem() {
     Assertion stated =
-        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+        new Assertion(
+            "L_H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
     ProcessingRole whole = ProcessingRole.WHOLE;
     connect()
         .scheme()
@@ -723,10 +727,19 @@ class ContextRemoteTest {
   @Test
   void schemeAggregateAssertionsSendsAssertionSets() {
     Assertion high =
-        new Assertion("L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null);
+        new Assertion(
+            "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null, null);
     Assertion orig =
         new Assertion(
-            "ORIG", "origin", AssertionConfidence.CERTAIN, "parse", null, null, "ABCXYZ", null);
+            "ORIG",
+            "origin",
+            AssertionConfidence.CERTAIN,
+            "parse",
+            null,
+            null,
+            "ABCXYZ",
+            null,
+            null);
     AggregateResult a =
         connect().scheme().aggregateAssertions(List.of(List.of(high), List.of(orig))).result();
     assertEquals("H", a.rendered());
@@ -765,7 +778,15 @@ class ContextRemoteTest {
     List<Assertion> a =
         List.of(
             new Assertion(
-                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
+                "L_H",
+                "level",
+                AssertionConfidence.CERTAIN,
+                "parse",
+                null,
+                null,
+                null,
+                null,
+                null));
     String rendered = connect().scheme().render(a).result().rendered();
     assertEquals("LEVEL-HIGH", rendered);
     assertEquals("/v1/ctx/acme-ctx/1.0.0/scheme/render", lastPath);
@@ -778,7 +799,15 @@ class ContextRemoteTest {
     List<Assertion> a =
         List.of(
             new Assertion(
-                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
+                "L_H",
+                "level",
+                AssertionConfidence.CERTAIN,
+                "parse",
+                null,
+                null,
+                null,
+                null,
+                null));
     var response =
         connect()
             .scheme()
@@ -801,7 +830,15 @@ class ContextRemoteTest {
   void schemeRenderFullPreservationRefusalStaysTyped() {
     Assertion assertion =
         new Assertion(
-            "REFUSE", "authority", AssertionConfidence.CERTAIN, "parse", null, null, "A&B", null);
+            "REFUSE",
+            "authority",
+            AssertionConfidence.CERTAIN,
+            "parse",
+            null,
+            null,
+            "A&B",
+            null,
+            null);
     EzClassifyClientException failure =
         assertThrows(
             EzClassifyClientException.class,
@@ -1005,7 +1042,15 @@ class ContextRemoteTest {
     List<Assertion> a =
         List.of(
             new Assertion(
-                "L_H", "level", AssertionConfidence.CERTAIN, "parse", null, null, null, null));
+                "L_H",
+                "level",
+                AssertionConfidence.CERTAIN,
+                "parse",
+                null,
+                null,
+                null,
+                null,
+                null));
     AccessDecision d = connect().access().check(a, Map.of("clearance", "HIGH")).result();
     assertTrue(d.granted());
     assertEquals(1, d.rules().size());

@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 
 class OperationOptionsTest {
   private static Assertion fact() {
-    return new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+    return new Assertion(
+        "H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
   }
 
   @Test

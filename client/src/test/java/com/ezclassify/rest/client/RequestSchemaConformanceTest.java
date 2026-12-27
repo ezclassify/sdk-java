@@ -61,7 +61,8 @@ class RequestSchemaConformanceTest {
   private static final OpenApiSchemas SPEC = OpenApiSchemas.load();
 
   private static final Assertion LEVEL =
-      new Assertion("HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null);
+      new Assertion(
+          "HIGH", "level", AssertionConfidence.CERTAIN, "parse", null, null, "H", null, null);
 
   private static final GuideDeterminationInput DETERMINATIONS =
       new GuideDeterminationInput(

@@ -40,7 +40,8 @@ class ContextSchemesTest {
           + "\"proposedFixes\":[],\"renders\":{}}}";
 
   private static final Assertion LEVEL =
-      new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+      new Assertion(
+          "H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
 
   /** One scheme operation: its route under the Context prefix and a call that sends it. */
   private record Operation(String route, Consumer<ContextScheme> call) {}

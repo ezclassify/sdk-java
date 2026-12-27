@@ -38,7 +38,8 @@ class ContextCacheTest {
   private static final String SUGGESTIONS_ENVELOPE =
       "{\"resolution\":{\"contextId\":\"cache-test\",\"resolvedVersion\":\"1.0.0\",\"artifacts\":[]},\"result\":{\"level\":{\"suggestions\":[],\"warnings\":[]}}}";
   private static final Assertion LEVEL =
-      new Assertion("H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null);
+      new Assertion(
+          "H", "level", AssertionConfidence.CERTAIN, "user", null, null, null, null, null);
   private static final String TEAM_PREFIX = "/v1/ctx/team-files/20260720.0.0";
   private static final String TEAM_ENVELOPE =
       "{\"resolution\":{\"contextId\":\"team-files\",\"resolvedVersion\":\"20260720.0.0\",\"artifacts\":[]},"
