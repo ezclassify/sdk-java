@@ -7,20 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-rc.0]
 
-The EzClassify Java SDK is the HTTP client for the EzClassify REST API, with
-generated request and response models. It contains no engine: the server makes
-every marking and access decision.
+`com.ezclassify:ezclassify-rest-client` is the Java client for the EzClassify REST
+API. It needs Java 17 or newer.
 
-- Pass assertions on unchanged. `Assertion.refused()` is true on every assertion in
-  the result for a marking that was not valid or was not read completely. An access
-  check given one throws an exception instead of returning a decision.
-- `AggregateExplanation.leftOut()` lists the concepts that were left out of a
-  combined marking.
-- `FormatView.phrases()` lists, as `FormatPhrase` records, the values a format
-  writes together under a name or written form of their own.
+With it an application can validate a marking, combine several markings into
+one, scan text with a guide, translate between schemes, and check whether a
+person may read marked content.
 
-`refused()`, `leftOut()` and `phrases()` return `null` when the server sends no
-value.
+```xml
+<dependency>
+  <groupId>com.ezclassify</groupId>
+  <artifactId>ezclassify-rest-client</artifactId>
+  <version>1.0.0-rc.0</version>
+</dependency>
+```
+
+To try it, start the Developer Runtime. It needs no license file and serves
+built-in sample rules:
+
+```sh
+docker run --rm -p 127.0.0.1:3000:8080 ghcr.io/ezclassify/dev:1.0.0-rc.0
+```
+
+Documentation: [Java Client](https://ezclassify.com/docs/sdk-clients/java)
+
+Things to know:
+
+- The client contains no engine. It needs a running EzClassify Runtime.
+- An access check on a marking that is not valid throws an exception instead of
+  returning a decision. Withhold the content when it does.
 
 ## [1.0.0]
 
