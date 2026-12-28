@@ -24,7 +24,7 @@ value.
 
 ## [1.0.0]
 
-The first public release. The Java client for the EzClassify REST API: wire
+The first official release. The Java client for the EzClassify REST API: wire
 types and the HTTP client, including recording a person's decision on a guide
 finding with `document().decide`. It does not contain the EzClassify engine or
 enterprise scheme content.
