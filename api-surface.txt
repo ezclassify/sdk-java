@@ -478,15 +478,17 @@ public final class com.ezclassify.rest.contract.AccessRules extends java.lang.Re
   public static final java.lang.String JSON_FIELD_RULES = "rules";
 }
 public final class com.ezclassify.rest.contract.AggregateExplanation extends java.lang.Record {
-  public com.ezclassify.rest.contract.AggregateExplanation(java.lang.String, java.lang.String, java.util.List<java.lang.String>);
+  public com.ezclassify.rest.contract.AggregateExplanation(java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<java.lang.String>);
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
   public java.lang.String categoryId();
   public java.lang.String reason();
   public java.util.List<java.lang.String> concepts();
+  public java.util.List<java.lang.String> leftOut();
   public static final java.lang.String JSON_FIELD_CATEGORY_ID = "categoryId";
   public static final java.lang.String JSON_FIELD_CONCEPTS = "concepts";
+  public static final java.lang.String JSON_FIELD_LEFT_OUT = "leftOut";
   public static final java.lang.String JSON_FIELD_REASON = "reason";
 }
 public final class com.ezclassify.rest.contract.AggregateResult extends java.lang.Record {
