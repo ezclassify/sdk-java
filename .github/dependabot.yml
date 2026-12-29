@@ -20,7 +20,6 @@ updates:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    labels: [dependencies]
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
@@ -38,7 +37,6 @@ updates:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    labels: [dependencies]
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
@@ -57,7 +55,6 @@ updates:
       # Matches the seven-day window `scripts/check-dependency-age.mjs` enforces,
       # so Dependabot does not open a bump the gate would refuse.
       default-days: 7
-    labels: [dependencies, ci]
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']

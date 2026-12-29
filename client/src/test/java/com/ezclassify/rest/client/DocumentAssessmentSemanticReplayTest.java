@@ -332,7 +332,7 @@ class DocumentAssessmentSemanticReplayTest {
 
   private static String route(String operation) {
     return switch (operation) {
-      case "auditDocument", "cliDocument" -> "document/audit";
+      case "auditDocument" -> "document/audit";
       case "documentDecision" -> "document/decision";
       case "documentAccessRequirements" -> "access/describe-requirements";
       default -> throw new AssertionError("unsupported semantic operation: " + operation);
@@ -342,8 +342,7 @@ class DocumentAssessmentSemanticReplayTest {
   private static void assertConcreteDto(String operation, JsonObject output, String requestId) {
     Object dto =
         switch (operation) {
-          case "auditDocument", "cliDocument" ->
-              WireJson.fromTree(output, ContextDocumentAuditResult.class);
+          case "auditDocument" -> WireJson.fromTree(output, ContextDocumentAuditResult.class);
           case "documentDecision" -> WireJson.fromTree(output, ContextDocumentDecisionResult.class);
           case "documentAccessRequirements" ->
               WireJson.fromTree(output, ContextAccessRequirementsResult.class);
