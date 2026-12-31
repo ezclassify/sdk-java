@@ -5,7 +5,7 @@
 Run it against the free developer runtime. It is one container that serves the built-in Contexts, Cedar Valley among them, over real HTTP, with no license, credentials or account:
 
 ```sh
-docker run --rm -p 3000:8080 ghcr.io/ezclassify/dev
+docker run --rm -p 127.0.0.1:3000:8080 ghcr.io/ezclassify/dev:1.0.0-rc.0
 ```
 
 Then run the tour from the repository root, in another terminal:
